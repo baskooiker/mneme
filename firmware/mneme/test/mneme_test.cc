@@ -1,0 +1,648 @@
+// Tests of the Mneme firmware logic on a PC. Every test starts with a fresh
+// module at 120 BPM, synced to an external clock. Run without arguments for
+// all tests, or name them.
+
+#include <cstring>
+
+#include "mneme/test/rig.h"
+
+int failures = 0;
+#define CHECK(x) do { if (!(x)) { ++failures; \
+  printf("  FAILED line %d: %s\n", __LINE__, #x); } } while (0)
+#define NEAR(a, b, e) do { double a_ = (a), b_ = (b); if (!(fabs(a_ - b_) <= (e))) { \
+  ++failures; printf("  FAILED line %d: %s = %f, expected %f\n", __LINE__, #a, a_, b_); } } while (0)
+
+const int kX1 = 1, kX2 = 2;
+int gate_knob_for_test(int g) { return g == 0 ? KNOB_T1 : (g == 1 ? KNOB_T2 : KNOB_T3); }
+int Bits(uint32_t x) { return __builtin_popcount(x); }
+uint32_t Hits(const Rig& r, int c) { return r.app.percussion().pattern().channel(c).hits; }
+
+void Freeze(Rig* r) {
+  r->Hold(BUTTON_CENTER, 1.1f);
+  CHECK(r->app.settings().frozen);
+}
+
+void TestClock() {
+  Rig r;
+  CHECK(r.app.transport().step() < 3);         // the reset was followed
+  uint32_t before = r.app.transport().step();
+  size_t edges = r.clocks.size();
+  r.Run(10.0f);
+  CHECK(r.app.transport().step() - before == r.clocks.size() - edges);
+  NEAR(r.app.transport().period(), 4000, 2);
+  r.clock_on = false;
+  r.Run(2.0f);
+  CHECK(!r.app.transport().running());
+  r.send_reset = true;
+  r.Run(0.1f);
+  r.clock_on = true;
+  r.clock_phase = 0.99;
+  r.Run(0.02f);
+  CHECK(r.app.transport().running() && r.app.transport().step() == 0);
+  // Time lost in a flash erase is made up for.
+  r.RunTo(5, 0.3f);
+  float position = r.app.transport().step() + r.app.transport().phase();
+  r.app.Skip(32000 * 1.7f);
+  NEAR(r.app.transport().step() + r.app.transport().phase(), position + 1.7f * 8, 0.01);
+  // Internal tempo.
+  r.clock_patched = r.reset_patched = false;
+  r.Run(0.1f);
+  before = r.app.transport().step();
+  r.Run(10.0f);
+  NEAR(r.app.transport().step() - before, 80, 1);
+}
+
+void TestKnobWithoutTake() {
+  Rig r;
+  r.Turn(KNOB_X1, 0.6f, 0.3f);
+  r.Run(0.3f);
+  NEAR(r.Volt(kX1), 3.0, 0.02);
+  r.cv[KNOB_X1] = 1.0f;
+  r.Run(0.3f);
+  NEAR(r.Volt(kX1), 4.0, 0.05);
+  r.cv[KNOB_X1] = 0.0f;
+  r.Tap(BUTTON_6);                              // 0..5V to +-5V
+  r.Run(0.3f);
+  NEAR(r.Volt(kX1), 1.0, 0.04);
+  r.Tap(BUTTON_6);                              // 0..2V
+  r.Run(0.3f);
+  NEAR(r.Volt(kX1), 1.2, 0.02);
+}
+
+// Records a rise, a rest and a fall in the first four beats of a bar.
+void RecordGesture(Rig* r, int knob, float late = 0.0f) {
+  r->NextBar();
+  r->RunTo(r->app.transport().step() + 15, 0.5f);
+  r->Press(BUTTON_REC);
+  r->NextBar();
+  r->Run(0.05f);
+  r->Turn(knob, 0.9f, 0.45f);
+  r->Run(0.5f);
+  r->Turn(knob, 0.3f, 0.5f);
+  uint32_t end = (r->app.transport().step() / 16 + 1) * 16;
+  if (late < 0.0f) { r->RunTo(end - 1, 1.0f + late); } else { r->RunTo(end, late); }
+  r->Release(BUTTON_REC);
+  r->Run(0.3f);
+}
+
+void TestRecording() {
+  for (int late = -1; late <= 1; ++late) {
+    Rig r;
+    Freeze(&r);
+    RecordGesture(&r, KNOB_X1, late * 0.8f);
+    const Take& take = r.app.takes().take(kX1);
+    CHECK(take.valid() && take.beats == 4 && !take.stepped);
+    CHECK(take.origin % (16 * kFramesPerStep) == 0);
+    CHECK(!r.Lit(BUTTON_REC));
+    r.NextBar();
+    size_t start = r.volts[kX1].size();
+    r.Run(8.0f);
+    // It repeats every bar (64000 samples), including the part at rest.
+    double worst = 0;
+    for (size_t i = start + 100; i + 64000 < r.volts[kX1].size(); ++i) {
+      double d = fabs(r.volts[kX1][i] - r.volts[kX1][i + 64000]);
+      if (d > worst) worst = d;
+    }
+    NEAR(worst, 0, 0.05);
+    NEAR(r.volts[kX1][start + 24000], 4.5, 0.05);     // resting at 0.9
+    NEAR(r.volts[kX1][start + 60000], 1.5, 0.05);     // after the fall
+    NEAR(r.volts[kX1][start + 500], 0.0, 0.05);       // the rest before it
+  }
+}
+
+void TestLongRecording() {
+  // Sixteen beats and a late release keep the start of the take.
+  Rig r;
+  Freeze(&r);
+  r.NextBar();
+  r.RunTo(r.app.transport().step() + 15, 0.5f);
+  r.Press(BUTTON_REC);
+  r.NextBar();
+  uint32_t start = r.app.transport().step();
+  r.Turn(KNOB_Y, 0.8f, 0.2f);
+  r.Run(1.0f);
+  r.Turn(KNOB_Y, 0.2f, 0.2f);
+  r.RunTo(start + 64, 0.9f);
+  r.Release(BUTTON_REC);
+  CHECK(r.app.takes().take(0).beats == 16);
+  CHECK(r.app.takes().take(0).origin == start * kFramesPerStep);
+  r.RunTo(start + 128 + 4);
+  NEAR(r.Volt(0), 4.0, 0.05);
+  r.RunTo(start + 128 + 40);
+  NEAR(r.Volt(0), 1.0, 0.05);
+
+  // Longer: the last sixteen beats are kept.
+  Rig q;
+  Freeze(&q);
+  q.NextBar();
+  q.Press(BUTTON_REC);
+  start = q.app.transport().step();
+  q.Turn(KNOB_Y, 0.8f, 0.2f);
+  q.RunTo(start + 98);
+  q.Turn(KNOB_Y, 0.4f, 0.1f);
+  q.RunTo(start + 112);
+  q.Release(BUTTON_REC);
+  q.Run(0.5f);
+  CHECK(q.app.takes().take(0).beats == 16);
+  CHECK(q.app.takes().take(0).origin == (start + 48) * kFramesPerStep);
+  q.RunTo(start + 112 + 30);
+  NEAR(q.Volt(0), 4.0, 0.05);
+  q.RunTo(start + 112 + 60);
+  NEAR(q.Volt(0), 2.0, 0.05);
+}
+
+void TestHandsFree() {
+  Rig r;
+  Freeze(&r);
+  r.Tap(BUTTON_REC);
+  CHECK(r.app.recorder().state() == RECORDER_ARMED);
+  r.Tap(BUTTON_REC);                            // changed my mind
+  CHECK(r.app.recorder().state() == RECORDER_IDLE);
+  r.NextBar();
+  r.Tap(BUTTON_REC);
+  r.Turn(KNOB_T1, 0.7f, 0.2f);                  // a density knob is no take
+  CHECK(r.app.recorder().state() == RECORDER_ARMED);
+  r.Turn(KNOB_X2, 0.7f, 0.2f);
+  CHECK(r.app.recorder().recording(kX2));
+  r.Turn(KNOB_X3, 0.7f, 0.2f);                  // the first knob keeps it
+  CHECK(r.app.recorder().recording(kX2) && !r.app.recorder().recording(3));
+  r.Run(1.0f);
+  r.Tap(BUTTON_REC);
+  r.Run(0.6f);
+  CHECK(r.app.takes().take(kX2).valid());
+  CHECK(!r.app.takes().take(3).valid());
+  r.Hold(BUTTON_REC, 0.8f);                     // held, but nothing moved
+  CHECK(r.app.recorder().state() == RECORDER_IDLE);
+}
+
+// Largest change of a voltage outside of the given samples.
+double ChangeOutside(const Rig& r, int c, size_t from, const std::vector<char>& allowed) {
+  double worst = 0;
+  for (size_t i = from; i < r.volts[c].size(); ++i) {
+    if (!allowed[i]) {
+      double d = fabs(r.volts[c][i] - r.volts[c][i - 1]);
+      if (d > worst) worst = d;
+    }
+  }
+  return worst;
+}
+
+std::vector<char> ClockSamples(const Rig& r) {
+  std::vector<char> v(r.volts[0].size() + 100, 0);
+  for (size_t i = 0; i < r.clocks.size(); ++i) v[r.clocks[i]] = 1;
+  return v;
+}
+
+void TestStepped() {
+  Rig r;
+  RecordGesture(&r, KNOB_X1);                   // smooth
+  Freeze(&r);
+  r.NextBar();
+  size_t a = r.volts[kX1].size();
+  r.Run(2.0f);
+  r.Tap(BUTTON_2);
+  CHECK(r.app.settings().stepped);
+  r.NextBar();
+  size_t b = r.volts[kX1].size();
+  r.Run(2.0f);
+  double worst = 0;
+  for (int i = 100; i < 63000; ++i) {
+    double d = fabs(r.volts[kX1][a + i] - r.volts[kX1][b + i]);
+    if (d > worst) worst = d;
+  }
+  NEAR(worst, 0, 0.06);                         // the smooth take is untouched
+  CHECK(!r.app.takes().take(kX1).stepped);
+
+  size_t from = r.volts[kX2].size();
+  RecordGesture(&r, KNOB_X2);
+  CHECK(r.app.takes().take(kX2).stepped);
+  r.Run(3.0f);
+  r.Tap(BUTTON_2);                              // back to smooth: no effect
+  r.cv[KNOB_X2] = 0.5f;                         // CV is stepped as well
+  r.Run(4.0f);
+  CHECK(r.app.takes().take(kX2).stepped);
+  NEAR(ChangeOutside(r, kX2, from, ClockSamples(r)), 0, 1e-6);
+  int levels = 0;
+  for (size_t i = r.volts[kX2].size() - 64000; i < r.volts[kX2].size(); ++i) {
+    levels += fabs(r.volts[kX2][i] - r.volts[kX2][i - 1]) > 0.02;
+  }
+  CHECK(levels >= 6 && levels <= 16);
+}
+
+void TestLivePlay() {
+  Rig r;
+  Freeze(&r);
+  RecordGesture(&r, KNOB_X1);
+  r.NextBar();
+  r.Run(1.5f);
+  NEAR(r.Volt(kX1), 2.9, 1.7);
+  Take before = r.app.takes().take(kX1);
+  r.Turn(KNOB_X1, 1.0f, 0.4f);
+  NEAR(r.Volt(kX1), 5.0, 0.15);
+  r.Run(1.5f);
+  CHECK(r.app.cv(kX1).live() == 0.0f);
+  r.NextBar();
+  r.Run(0.75f);
+  NEAR(r.Volt(kX1), 4.5, 0.05);
+  r.Run(1.0f);
+  NEAR(r.Volt(kX1), 1.5, 0.1);
+  CHECK(!memcmp(&before, &r.app.takes().take(kX1), sizeof(Take)));
+}
+
+void TestUndoAndClear() {
+  Rig r;
+  Freeze(&r);
+  r.Tap(BUTTON_2);
+  bool stepped = r.app.settings().stepped;
+  RecordGesture(&r, KNOB_X1);
+  CHECK(r.app.takes().take(kX1).valid());
+  for (int i = 0; i < 2; ++i) {
+    r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
+    CHECK(r.app.takes().take(kX1).valid() == (i == 1));   // undo, redo
+    CHECK(r.app.recorder().state() == RECORDER_IDLE);
+  }
+  CHECK(r.app.settings().stepped == stepped);
+  r.Press(BUTTON_REC); r.Tap(BUTTON_CENTER); r.Release(BUTTON_REC);
+  CHECK(!r.app.takes().take(kX1).valid());
+  r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
+  CHECK(r.app.takes().take(kX1).valid());
+  CHECK(r.app.settings().frozen);
+}
+
+void Densities(Rig* r, float a, float b, float c) {
+  r->Turn(KNOB_T1, a, 0.2f);
+  r->Turn(KNOB_T2, b, 0.2f);
+  r->Turn(KNOB_T3, c, 0.2f);
+  r->Run(0.2f);
+}
+
+// Rising edges of a gate, delayed as in main.cc only on the hardware.
+std::vector<char> GateSamples(const Rig& r, int g) {
+  std::vector<char> v(r.gates[g].size() + 100, 0);
+  for (size_t i = 1; i < r.gates[g].size(); ++i) v[i] = r.gates[g][i] && !r.gates[g][i - 1];
+  return v;
+}
+
+void TestPairing() {
+  Rig r;
+  Densities(&r, 0.3f, 0.5f, 0.2f);
+  r.Turn(KNOB_X1, 0.3f, 0.2f);
+  r.Turn(KNOB_Y, 0.3f, 0.2f);
+  RecordGesture(&r, KNOB_X1);
+  int count[3];
+  for (int g = 0; g < 3; ++g) count[g] = Bits(Hits(r, g));
+
+  // Select t2 with its density knob and pair X1 and Y with it.
+  r.Press(BUTTON_3);
+  CHECK(r.app.mode() == MODE_PAIR);
+  CHECK(r.Lit(BUTTON_REC) && !r.Lit(BUTTON_CENTER) && !r.Lit(BUTTON_2));
+  r.Turn(KNOB_T2, 0.8f, 0.3f);
+  CHECK(!r.Lit(BUTTON_REC) && r.Lit(BUTTON_CENTER) && !r.Lit(BUTTON_2));
+  CHECK(!r.Lit(BUTTON_3) && !r.Lit(BUTTON_4) && !r.Lit(BUTTON_5) && !r.Lit(BUTTON_6));
+  r.Turn(KNOB_X1, 0.5f, 0.2f);
+  r.Turn(KNOB_Y, 0.5f, 0.2f);
+  CHECK(r.Lit(BUTTON_3) && !r.Lit(BUTTON_4) && r.Lit(BUTTON_5) && !r.Lit(BUTTON_6));
+  r.Turn(KNOB_Y, 0.3f, 0.2f);                   // and disconnect Y again
+  CHECK(r.Lit(BUTTON_3) && !r.Lit(BUTTON_5));
+  r.Turn(KNOB_T3, 0.5f, 0.2f);                  // t3 has no pairs
+  CHECK(r.Lit(BUTTON_2) && !r.Lit(BUTTON_3));
+  r.Turn(KNOB_X1, 0.3f, 0.2f);                  // not a disconnect from t2
+  r.Turn(KNOB_T2, 0.7f, 0.2f);
+  CHECK(r.Lit(BUTTON_CENTER) && r.Lit(BUTTON_3));
+  r.Release(BUTTON_3);
+  CHECK(r.app.settings().pair[kX1] == 2 && r.app.settings().pair[0] == 0);
+  CHECK(r.app.takes().take(kX1).valid());
+
+  // Selecting did not touch the densities.
+  for (int g = 0; g < 3; ++g) CHECK(Bits(Hits(r, g)) == count[g]);
+
+  // The CV now only moves in the very sample in which the gate rises.
+  r.Run(0.1f);
+  size_t from = r.volts[kX1].size();
+  r.Run(12.0f);
+  r.Turn(KNOB_X1, 0.9f, 0.5f);                  // live play too
+  r.cv[KNOB_X1] = 0.7f;                         // and the CV input
+  r.Run(4.0f);
+  NEAR(ChangeOutside(r, kX1, from, GateSamples(r, 1)), 0, 1e-9);
+  int moves = 0;
+  for (size_t i = from; i < r.volts[kX1].size(); ++i) moves += r.volts[kX1][i] != r.volts[kX1][i - 1];
+  CHECK(moves > 10);
+  r.cv[KNOB_X1] = 0.0f;
+
+  // It is saved by itself, and comes back.
+  r.Run(1.2f);
+  CHECK(r.app.TakeSettingsRequest());
+  uint8_t bytes[kNumSettingsBytes];
+  r.app.settings().Pack(bytes);
+  Rig fresh(5);
+  AppSettings s = fresh.app.settings();
+  CHECK(s.Unpack(bytes));
+  fresh.app.ApplySettings(s);
+  CHECK(fresh.app.settings().pair[kX1] == 2);
+
+  // A CV belongs to one gate: pairing with t1 takes it away from t2.
+  r.Press(BUTTON_3);
+  r.Turn(KNOB_T1, 0.5f, 0.2f);
+  r.Turn(KNOB_X1, 1.0f, 0.2f);
+  CHECK(r.app.settings().pair[kX1] == 1);
+  r.Turn(KNOB_X1, 0.8f, 0.2f);
+  CHECK(r.app.settings().pair[kX1] == 0);
+  r.Release(BUTTON_3);
+  r.Run(1.0f);
+  from = r.volts[kX1].size();
+  r.Run(2.1f);
+  CHECK(ChangeOutside(r, kX1, from, GateSamples(r, 1)) > 0);
+  // Tapping button 3 does nothing.
+  AppSettings old = r.app.settings();
+  r.Tap(BUTTON_3);
+  CHECK(!memcmp(&old, &r.app.settings(), sizeof(old)));
+}
+
+void TestDensity() {
+  Rig r;
+  Freeze(&r);
+  Densities(&r, 0.0f, 1.0f, 0.5f);
+  CHECK(Hits(r, 0) == 0 && Hits(r, 1) == 0xffffffff);
+  NEAR(Bits(Hits(r, 2)), 16, 1);
+  // Up only adds, down only removes.
+  uint32_t before = Hits(r, 2);
+  for (int i = 0; i < 40; ++i) {
+    r.knob[KNOB_T3] = i < 20 ? 0.5f + i * 0.02f : 0.9f - (i - 20) * 0.03f;
+    for (int j = 0; j < 400; ++j) {
+      r.Block();
+      uint32_t h = Hits(r, 2);
+      CHECK((h & before) == h || (h & before) == before);
+      before = h;
+    }
+  }
+  // CV reaches the density as well.
+  r.cv[KNOB_T1] = 5.0f;
+  r.Run(0.3f);
+  CHECK(Hits(r, 0) == 0xffffffff);
+}
+
+void TestDensityGivesNewPatterns() {
+  double fresh = 0, same = 0;
+  for (int seed = 1; seed <= 60; ++seed) {
+    Rig r(seed);
+    r.keep = false;
+    Freeze(&r);
+    Densities(&r, 0.26f, 0.26f, 0.26f);
+    uint32_t a = Hits(r, seed % 3);
+    int k = gate_knob_for_test(seed % 3);
+    r.Turn(k, 0.0f, 0.2f); r.Run(0.1f);
+    r.Turn(k, 0.26f, 0.2f); r.Run(0.1f);
+    uint32_t b = Hits(r, seed % 3);
+    fresh += double(Bits(b & ~a)) / Bits(b);
+    same += a == b;
+  }
+  printf("  new hits after zero and back: %.0f%%, identical: %.0f%%\n", fresh / .6, same / .6);
+  CHECK(fresh / 60 > 0.35 && same / 60 < 0.12);
+}
+
+void TestInterplay() {
+  double shared[3] = { 0, 0, 0 };
+  int n[3] = { 0, 0, 0 }, scenes[3] = { 0, 0, 0 };
+  int worst_counter = 0;
+  double straight = 0, syncopated = 0;
+  for (int seed = 1; seed <= 6; ++seed) {
+    Rig r(seed);
+    r.keep = false;
+    r.bpm = 280;
+    Densities(&r, 0.26f, 0.26f, 0.26f);
+    Relation last = RELATION_INDEPENDENT;
+    int age = 0;
+    for (int bar = 0; bar < 160; ++bar) {
+      r.NextBar();
+      const Pattern& p = r.app.percussion().pattern();
+      if (p.relation() != last) { last = p.relation(); age = 0; ++scenes[last]; }
+      if (++age == 7) {
+        uint32_t a = p.channel(p.lead()).hits, b = p.channel(p.follower()).hits;
+        double o = double(Bits(a & b)) / Bits(b);
+        shared[last] += o; ++n[last];
+        if (last == RELATION_COUNTER && Bits(a & b) > worst_counter) worst_counter = Bits(a & b);
+        straight += p.groove() == 0.0f; syncopated += p.groove() == 1.0f;
+      }
+    }
+  }
+  int all = n[0] + n[1] + n[2];
+  printf("  shared hits: independent %.0f%%, together %.0f%%, counter %.0f%% (at most %d hit)\n",
+         100 * shared[0] / n[0], 100 * shared[1] / n[1], 100 * shared[2] / n[2], worst_counter);
+  printf("  scenes: %d / %d / %d, straight %.0f%%, syncopated %.0f%%\n",
+         scenes[0], scenes[1], scenes[2], 100 * straight / all, 100 * syncopated / all);
+  CHECK(shared[1] / n[1] > shared[0] / n[0] + 0.1);
+  CHECK(shared[2] / n[2] < 0.05);
+  CHECK(scenes[0] > 10 && scenes[1] > 10 && scenes[2] > 10);
+  CHECK(straight > 0.2 * all && syncopated > 0.2 * all);
+}
+
+void TestCenterButton() {
+  Rig r;
+  Densities(&r, 0.3f, 0.3f, 0.3f);
+  Freeze(&r);
+  CHECK(!r.Lit(BUTTON_CENTER));
+  uint32_t h[3] = { Hits(r, 0), Hits(r, 1), Hits(r, 2) };
+  r.bpm = 280;
+  r.Run(60.0f);
+  for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
+  r.NextBar();
+  r.Run(0.1f);
+  r.Tap(BUTTON_CENTER);                         // new groove, on the next bar
+  uint32_t bar = r.app.transport().step() / 16;
+  while (r.app.transport().step() / 16 == bar) {
+    for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
+    r.Block();
+  }
+  CHECK(Hits(r, 0) != h[0] || Hits(r, 1) != h[1] || Hits(r, 2) != h[2]);
+  for (int i = 0; i < 3; ++i) CHECK(abs(Bits(Hits(r, i)) - Bits(h[i])) <= 1);
+  r.Hold(BUTTON_CENTER, 1.1f);
+  CHECK(!r.app.settings().frozen);
+}
+
+void TestGates() {
+  Rig r;
+  Densities(&r, 0.3f, 0.6f, 1.0f);
+  r.NextBar();
+  size_t from = r.gates[0].size();
+  r.Run(20.0f);
+  std::vector<char> clock = ClockSamples(r);
+  for (int g = 0; g < 3; ++g) {
+    int length = 0, longest = 0, shortest = 1 << 30, edges = 0;
+    for (size_t i = from; i < r.gates[g].size(); ++i) {
+      if (r.gates[g][i]) {
+        if (!r.gates[g][i - 1]) { ++edges; CHECK(clock[i]); }
+        ++length;
+      } else if (length) {
+        longest = std::max(longest, length); shortest = std::min(shortest, length);
+        length = 0;
+      }
+    }
+    CHECK(edges > 20);
+    NEAR(shortest, 4000 / 3, 10);
+    CHECK(longest <= 14010);
+    if (g == 2) { NEAR(edges, 160, 1); CHECK(longest <= 2010); }
+  }
+  r.clock_on = false;
+  r.Run(2.0f);
+  CHECK(!r.gates[0].back() && !r.gates[1].back() && !r.gates[2].back());
+}
+
+void TestVariation() {
+  Rig r;
+  RecordGesture(&r, KNOB_X1);
+  r.NextBar();
+  size_t a = r.volts[kX1].size();
+  r.Run(2.0f);
+  r.keep = false;
+  r.Run(200.0f);
+  r.keep = true;
+  NEAR(r.app.cv(kX1).amount(), 1.0, 0.001);
+  r.NextBar();
+  size_t b = r.volts[kX1].size();
+  r.Run(16.0f);
+  double sum = 0;
+  for (int bar = 0; bar < 7; ++bar)
+    for (int i = 0; i < 64000; ++i) sum += fabs(r.volts[kX1][b + bar * 64000 + i] - r.volts[kX1][a + i]);
+  printf("  average difference at full variation: %.2f V of 5 V\n", sum / 7 / 64000);
+  CHECK(sum / 7 / 64000 > 0.15 && sum / 7 / 64000 < 0.8);
+  r.Turn(KNOB_X1, 0.5f, 0.2f);
+  r.Run(1.5f);
+  CHECK(r.app.cv(kX1).amount() < 0.02f);
+}
+
+void TestHoldModes() {
+  Rig r;
+  Freeze(&r);
+  Densities(&r, 0.5f, 0.5f, 0.5f);
+  r.Press(BUTTON_4);
+  r.Turn(KNOB_T1, 0.05f, 0.3f); r.Run(0.1f);
+  r.Release(BUTTON_4);
+  int length = r.app.settings().pattern_length[0];
+  CHECK(length >= 1 && length <= 3);
+  r.Run(0.3f);
+  CHECK(Hits(r, 0) < (1u << length));
+  NEAR(Bits(Hits(r, 0)), length * 0.5, 1);      // the density is unchanged
+  r.Press(BUTTON_4);
+  r.Turn(KNOB_T1, 1.0f, 0.3f); r.Run(0.1f);
+  r.Release(BUTTON_4);
+  CHECK(r.app.settings().pattern_length[0] == 32);
+  r.Run(0.3f);
+  NEAR(Bits(Hits(r, 0)), 16, 2);
+  r.Turn(KNOB_T1, 0.0f, 0.5f);                  // soft takeover reaches the end
+  r.Run(0.2f);
+  CHECK(Hits(r, 0) == 0);
+
+  r.Press(BUTTON_6);
+  r.Turn(KNOB_X1, 0.9f, 0.3f);
+  CHECK(r.app.light(BUTTON_6).color == LIGHT_RED);
+  r.Release(BUTTON_6);
+  CHECK(r.app.settings().range[kX1] == RANGE_BIPOLAR);
+  CHECK(r.app.settings().range[kX2] == RANGE_5V);
+  r.Press(BUTTON_5);
+  r.Turn(KNOB_LENGTH, 0.0f, 0.3f); r.Run(0.1f);
+  r.Release(BUTTON_5);
+  CHECK(r.app.settings().tempo == 0);
+  r.Tap(BUTTON_5);
+  CHECK(r.app.settings().speed[0] == SPEED_QUADRUPLE);
+
+  r.app.TakeSaveRequest();
+  r.Press(BUTTON_3); r.Press(BUTTON_4); r.Run(0.5f);
+  CHECK(!r.app.TakeSaveRequest());
+  r.Run(0.6f);
+  CHECK(r.app.TakeSaveRequest());
+  r.Release(BUTTON_4); r.Release(BUTTON_3);
+  CHECK(r.app.mode() == MODE_PLAY && !r.app.TakeSaveRequest());
+}
+
+void TestSpeedAndWindow() {
+  Rig r;
+  Freeze(&r);
+  RecordGesture(&r, KNOB_X1);
+  r.Tap(BUTTON_5);                              // x4: a bar in a beat
+  r.NextBar();
+  size_t a = r.volts[kX1].size();
+  r.Run(2.0f);
+  double worst = 0;
+  for (int i = 200; i < 40000; ++i) worst = std::max(worst, fabs(double(r.volts[kX1][a + i] - r.volts[kX1][a + i + 16000])));
+  NEAR(worst, 0, 0.2);
+  NEAR(r.volts[kX1][a + 6000], 4.5, 0.1);
+  r.Tap(BUTTON_5); r.Tap(BUTTON_5);
+  CHECK(r.app.settings().speed[1] == SPEED_NORMAL);
+  r.Turn(KNOB_LENGTH, 0.09f, 0.2f);             // two beats
+  r.NextBar();
+  a = r.volts[kX1].size();
+  r.Run(2.1f);
+  NEAR(r.volts[kX1][a + 24000], 4.5, 0.1);
+  NEAR(r.volts[kX1][a + 24000 + 32000], 4.5, 0.1);
+}
+
+void TestSettingsRoundTrip() {
+  mneme::Rng rng;
+  for (int n = 0; n < 2000; ++n) {
+    AppSettings a, b;
+    memset(&a, 0, sizeof(a)); memset(&b, 0, sizeof(b));
+    for (int i = 0; i < 4; ++i) { a.pair[i] = rng.Below(4); a.speed[i] = rng.Below(3); a.range[i] = rng.Below(3); }
+    for (int i = 0; i < 3; ++i) a.pattern_length[i] = 1 + rng.Below(32);
+    a.stepped = rng.Below(2); a.frozen = rng.Below(2); a.tempo = rng.Below(64);
+    uint8_t bytes[kNumSettingsBytes];
+    a.Pack(bytes);
+    CHECK(b.Unpack(bytes) && !memcmp(&a, &b, sizeof(a)));
+  }
+  uint8_t zero[kNumSettingsBytes] = { 0 };
+  AppSettings a; a.Init();
+  CHECK(!a.Unpack(zero));
+}
+
+void TestFuzz() {
+  for (int seed = 1; seed <= 6; ++seed) {
+    Rig r(seed);
+    r.keep = false;
+    srand(seed);
+    for (int n = 0; n < 1500; ++n) {
+      int what = rand() % 20;
+      if (what < 8) r.button[rand() % NUM_BUTTONS] ^= 1;
+      else if (what < 14) r.Turn(rand() % NUM_KNOBS, (rand() % 101) / 100.0f, 0.05f);
+      else if (what < 16) r.cv[rand() % NUM_KNOBS] = rand() % 11 - 5;
+      else if (what == 16) r.send_reset = true;
+      else if (what == 17) r.bpm = 20 + rand() % 400;
+      else if (what == 18) r.clock_on = rand() % 4;
+      else r.clock_patched = rand() % 4;
+      r.Run((rand() % 50) / 1000.0f);
+      if (n % 50 == 0) r.Run(1.6f);
+    }
+    // Let go of everything: it has to work again.
+    for (int i = 0; i < NUM_BUTTONS; ++i) r.button[i] = false;
+    r.clock_on = r.clock_patched = true; r.bpm = 120;
+    r.Run(1.0f);
+    if (r.app.recorder().state() != RECORDER_IDLE) { r.Tap(BUTTON_REC); r.Run(1.0f); }
+    CHECK(r.app.mode() == MODE_PLAY && r.app.recorder().state() == RECORDER_IDLE);
+  }
+}
+
+#define T(name) { #name, Test##name }
+struct NamedTest { const char* name; void (*run)(); };
+static const NamedTest tests[] = {
+  T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(HandsFree),
+  T(Stepped), T(LivePlay), T(UndoAndClear), T(Pairing), T(Density),
+  T(DensityGivesNewPatterns), T(Interplay), T(CenterButton), T(Gates),
+  T(Variation), T(HoldModes), T(SpeedAndWindow), T(SettingsRoundTrip), T(Fuzz)
+};
+
+int main(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "--list")) {
+    for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) puts(tests[i].name);
+    return 0;
+  }
+  for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
+    bool wanted = argc == 1;
+    for (int a = 1; a < argc; ++a) wanted = wanted || !strcmp(argv[a], tests[i].name);
+    if (!wanted) continue;
+    int before = failures;
+    printf("%s\n", tests[i].name);
+    fflush(stdout);
+    tests[i].run();
+    if (failures == before) printf("  ok\n");
+  }
+  printf(failures ? "%d checks failed\n" : "all passed\n", failures);
+  return failures != 0;
+}
