@@ -1,0 +1,5 @@
+firmware/build/
+__pycache__/
+*.pyc
+# Raw session transcript, kept locally only.
+docs/design-session.jsonl
