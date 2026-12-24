@@ -1,5 +1,6 @@
-// Plays an update .wav into the decoder of the Marbles bootloader, and
-// compares the result with the .bin. Usage: check_wav firmware.wav firmware.bin
+// Plays an update .wav into the input stage and decoder of the Marbles
+// bootloader, and compares the result with the .bin. A full-scale .wav fills
+// the range of the converter. Usage: check_wav firmware.wav firmware.bin
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -29,9 +30,22 @@ int main(int argc, char** argv) {
   decoder.Reset();
   int packets = 0;
   bool done = false;
+  int dc_offset = 0;
   for (size_t i = 44; i + 1 < wav.size() && !done; i += 2) {
-    short sample = wav[i] | (wav[i + 1] << 8);
-    demodulator.PushSample(2048 + (sample >> 5));
+    // As in marbles/bootloader/bootloader.cc: a 12-bit converter with an
+    // offset, the first samples discarded, DC removed, gain at 1x.
+    if (i < 44 + 2 * 8000) continue;
+    int adc = 32768 - static_cast<short>(wav[i] | (wav[i + 1] << 8)) + 600;
+    adc = (adc < 0 ? 0 : (adc > 65535 ? 65535 : adc)) & ~15;
+    int sample = 32768 - adc;
+    dc_offset += sample - (dc_offset >> 15);
+    sample -= dc_offset >> 15;
+    sample = sample < -32768 ? -32768 : (sample > 32767 ? 32767 : sample);
+    demodulator.PushSample(2048 + (sample >> 4));
+    if (demodulator.state() == DEMODULATOR_STATE_OVERFLOW) {
+      printf("%s: demodulator overflow after %d packets\n", argv[1], packets);
+      return 1;
+    }
     demodulator.ProcessAtLeast(32);
     while (demodulator.available() && !done) {
       switch (decoder.ProcessSymbol(demodulator.NextSymbol())) {
@@ -55,7 +69,7 @@ int main(int argc, char** argv) {
           break;
         case PACKET_DECODER_STATE_ERROR_SYNC:
         case PACKET_DECODER_STATE_ERROR_CRC:
-          printf("error in packet %d\n", packets);
+          printf("%s: error in packet %d\n", argv[1], packets);
           return 1;
         case PACKET_DECODER_STATE_END_OF_TRANSMISSION: done = true; break;
         default: break;

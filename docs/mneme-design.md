@@ -109,7 +109,7 @@ The firmware is written and builds with GCC 4.8.3, the compiler of the original.
 - **All features on a simulated panel:** 19 tests with noisy knobs and an external clock, including random button mashing.
 - **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises.
 - **Processor load:** the busiest block took 10,000 instructions. About 17,500 fit, estimated at 1.5 clock cycles each.
-- **The update audio:** the decoder of the original updater turns both `.wav` files back into exactly the right firmware.
+- **The update audio:** the input stage and decoder of the original updater turn all four `.wav` files back into exactly the right firmware. With the long tone this still works when the level ramps, jumps or clips during the tone, as long as it is steady before the data starts.
 
 | Gates, 8 hits per channel in two bars | Firmware |
 |---|---|
@@ -124,11 +124,19 @@ Run the tests with `firmware/mneme/test/run.sh`. `firmware/tools` has the check 
 ## Installing
 The files are in `firmware/build`. `firmware/build.sh mneme` builds the firmware again.
 
-1. Install `marbles/marbles.wav`, the unmodified original, first. This shows that updating works on your clone, and it is the way back.
-2. Then install `mneme/mneme.wav`.
+1. Install `marbles/marbles-60s-tone.wav`, the unmodified original, first. This shows that updating works on your clone, and it is the way back.
+2. Then install `mneme/mneme-60s-tone.wav`.
 
-To install: hold button 1 while switching on, connect the audio to the **RATE CV input**, set the level with the RATE knob, and play the file from start to end without other sounds.
+These files start with a minute of steady tone, so there is time to set the level. The data starts at 1:01. The files without `-60s-tone` hold the same firmware with one second of tone.
 
+1. Connect the audio to the **RATE CV input**, with nothing else playing. Set the RATE knob, which is the input gain, to the middle.
+2. Hold button 1 while switching on. Lights 1 and 2 blink in turn.
+3. Play the file from the start.
+4. **During the tone,** raise the playback volume until the light at button 5 is yellow. Bright green also works. Use the RATE knob if the volume is not enough.
+5. **Hands off from 0:55.** Lights 1 and 2 blink faster while the data comes in, and all lights flash green when a part is written. At the end the module restarts by itself.
+
+- **All lights blinking red** means it failed, usually because the level changed during the data. Stop the file, press button 1 and play it again from the start.
+- Too loud is safer than too quiet.
 - **Calibration stays:** Mneme uses the storage of the original. It has no calibration mode of its own, so calibrate with the original firmware.
 - **Main risk:** the clone may differ from the original hardware.
 
