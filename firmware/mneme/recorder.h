@@ -93,8 +93,25 @@ enum RecorderState {
   RECORDER_IDLE,
   RECORDER_ARMED,
   RECORDER_RECORDING,
-  RECORDER_FINISHING   // closed by the user, running on until the next beat
+  RECORDER_FINISHING   // closed by the user, completed at the next Process()
 };
+
+// Length of the take for a recording of `frames`, in beats: 1, 2, 4, 8 or 16,
+// so that every take keeps its place in the bar. The smallest that holds the
+// recording, where letting go up to an eighth of the length late (and at least
+// a 16th) does not count. 0 if it is too long for a take.
+inline int TakeBeats(uint32_t frames) {
+  for (int beats = 1; beats <= kMaxBeats; beats *= 2) {
+    uint32_t late = beats * kFramesPerBeat / 8;
+    if (late < static_cast<uint32_t>(kFramesPerStep)) {
+      late = kFramesPerStep;
+    }
+    if (frames <= beats * kFramesPerBeat + late) {
+      return beats;
+    }
+  }
+  return 0;
+}
 
 class Recorder {
  public:
@@ -135,21 +152,24 @@ class Recorder {
     held_step_ = step;
   }
 
-  // Round the take to whole beats. It ends now, or at the next beat.
+  // Choose the part of the song that becomes the take. It starts at the beat
+  // in which the knob started to move, and is 1, 2, 4, 8 or 16 beats long.
   void Close(uint32_t step, float phase) {
     if (state_ != RECORDER_RECORDING) {
       return;
     }
-    uint32_t start_beat = (start_ + kFramesPerBeat / 2) / kFramesPerBeat;
-    uint32_t end_beat = (Frame(step, phase) + kFramesPerBeat / 2) / kFramesPerBeat;
-    if (end_beat <= start_beat) {
-      end_beat = start_beat + 1;
-    }
-    if (end_beat - start_beat > static_cast<uint32_t>(kMaxBeats)) {
-      start_beat = end_beat - kMaxBeats;
+    // A movement that starts within a 16th before a beat belongs to that beat.
+    uint32_t start_beat = (start_ + kFramesPerStep) / kFramesPerBeat;
+    uint32_t end = Frame(step, phase);
+    uint32_t start = start_beat * kFramesPerBeat;
+    int beats = TakeBeats(end > start ? end - start : 0);
+    if (beats == 0) {
+      // Too long: keep the last beats.
+      beats = kMaxBeats;
+      start_beat = (end + kFramesPerBeat / 2) / kFramesPerBeat - kMaxBeats;
     }
     start_beat_ = start_beat;
-    end_beat_ = end_beat;
+    end_beat_ = start_beat + beats;
     state_ = RECORDER_FINISHING;
   }
 
@@ -174,7 +194,8 @@ class Recorder {
       }
       value = held_;
     }
-    if (state_ == RECORDER_FINISHING && now >= end_beat_ * kFramesPerBeat) {
+    if (state_ == RECORDER_FINISHING) {
+      // The rest of the take holds the last position of the knob.
       Fill(value, end_beat_ * kFramesPerBeat);
       Take* take = pool_->scratch();
       take->beats = end_beat_ - start_beat_;

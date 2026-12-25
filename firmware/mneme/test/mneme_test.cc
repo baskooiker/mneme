@@ -151,6 +151,113 @@ void TestLongRecording() {
   NEAR(q.Volt(0), 2.0, 0.05);
 }
 
+void TestTakeLength() {
+  const int beat = kFramesPerBeat;
+  CHECK(TakeBeats(0) == 1 && TakeBeats(beat) == 1 && TakeBeats(beat + 60) == 1);
+  CHECK(TakeBeats(beat + 70) == 2 && TakeBeats(2 * beat + 60) == 2);
+  CHECK(TakeBeats(3 * beat) == 4 && TakeBeats(4 * beat + beat / 2) == 4);
+  CHECK(TakeBeats(5 * beat) == 8 && TakeBeats(7 * beat + beat / 2) == 8);
+  CHECK(TakeBeats(9 * beat) == 8 && TakeBeats(9 * beat + 1) == 16);
+  CHECK(TakeBeats(18 * beat) == 16 && TakeBeats(18 * beat + 1) == 0);
+}
+
+// Play a gesture that starts and ends anywhere, at one clock rate, and listen
+// to it at another. What plays at a place in the bar has to be what the knob
+// did at that place, and the loop has to keep its place in the bar.
+void TestInSync() {
+  double worst = 0;
+  int lengths[17] = { 0 };
+  for (int seed = 1; seed <= 16; ++seed) {
+    srand(seed * 7);
+    Rig r(seed);
+    Freeze(&r);
+    r.bpm = 60 + rand() % 140;
+    r.Run(1.0f);
+    const float lengths_wanted[] = { 0.7f, 1.3f, 3.3f, 4.4f, 5.5f, 7.5f, 8.9f, 11.0f, 15.6f, 17.8f, 21.0f };
+    float beats = lengths_wanted[seed % 11] + (rand() % 100) / 400.0f;
+    float wave = beats < 4 ? 2.0f : 6.0f;       // beats per cycle
+    #define POSITION(r) (r.app.transport().step() * kFramesPerStep + r.app.transport().phase() * kFramesPerStep)
+    #define GESTURE(frame) (0.5f + 0.4f * sinf(6.2832f * ((frame) - first) / (wave * kFramesPerBeat)))
+    r.NextBar();
+    r.RunTo(r.app.transport().step() + rand() % 16, (rand() % 100) / 100.0f);
+    r.knob[KNOB_X2] = 0.5f;
+    r.Run(0.8f);
+    r.Press(BUTTON_REC);
+    float first = POSITION(r);
+    std::vector<float> played(200000, -1.0f);
+    float end = first + beats * kFramesPerBeat;
+    while (POSITION(r) < end) {
+      r.knob[KNOB_X2] = GESTURE(POSITION(r));
+      r.Block();
+      played[static_cast<size_t>(POSITION(r))] = r.knob[KNOB_X2];
+    }
+    r.button[BUTTON_REC] = false;
+    r.Run(0.01f);
+    const Take& take = r.app.takes().take(kX2);
+    CHECK(take.valid());
+    CHECK(take.beats == 1 || take.beats == 2 || take.beats == 4 || take.beats == 8 || take.beats == 16);
+    ++lengths[take.beats];
+    uint32_t length = take.beats * kFramesPerBeat;
+    CHECK(take.origin % kFramesPerBeat == 0);
+    if (beats < 18) {
+      // The whole gesture is in the take, but for a late release.
+      CHECK(take.origin <= first + kFramesPerStep && take.origin + kFramesPerBeat > first);
+      CHECK(TakeBeats(static_cast<uint32_t>(end - take.origin)) == take.beats);
+    }
+    // The reading of a knob is smoothed, which delays it by 15 ms.
+    float delay = 0.0156f * r.bpm / 60.0f * kFramesPerBeat;
+    r.bpm = 60 + rand() % 140;                  // the clock changes
+    r.Run(0.3f);
+    float until = POSITION(r) + 2.2f * length;
+    while (POSITION(r) < until) {
+      r.Block();
+      float p = POSITION(r);
+      uint32_t source = take.origin + (static_cast<uint32_t>(p) - take.origin) % length;
+      uint32_t in_loop = source - take.origin;
+      if (in_loop < 6 || in_loop + 6 > length) continue;     // the seam
+      // After the release, the take holds the last position.
+      float then = (source < end ? source : end - 1) - delay;
+      float expected = then < first ? 0.5f : played[static_cast<size_t>(then)];
+      if (expected < 0) continue;
+      double d = fabs(r.Volt(kX2) - expected * 5.0f);
+      if (d > worst) {
+        worst = d;
+        if (getenv("VERBOSE")) printf("  seed %d beats %.2f take %d: %.2f V off at frame %u of the loop (first %.0f, end %.0f, origin %u): %.2f, expected %.2f\n", seed, beats, take.beats, d, in_loop, first - take.origin, end - take.origin, take.origin, r.Volt(kX2), expected * 5.0f);
+      }
+    }
+  }
+  printf("  takes of 1/2/4/8/16 beats: %d %d %d %d %d, worst difference %.2f V\n",
+         lengths[1], lengths[2], lengths[4], lengths[8], lengths[16], worst);
+  NEAR(worst, 0, 0.12);
+  CHECK(lengths[1] && lengths[2] && lengths[4] && lengths[8] && lengths[16]);
+}
+
+// The knob is let go while its reading is still settling, as on the module.
+void TestLettingGo() {
+  Rig r;
+  Freeze(&r);
+  r.bpm = 800;
+  r.Run(0.3f);
+  r.RunTo((r.app.transport().step() / 16 + 1) * 16 + 1, 0.4f);
+  uint32_t start = r.app.transport().step();
+  r.Press(BUTTON_REC);
+  for (int i = 1; i <= 20; ++i) { r.knob[KNOB_X1] = 0.8f * i / 20; r.Run(0.29f / 20); }
+  for (int i = 1; i <= 20; ++i) { r.knob[KNOB_X1] = 0.8f - 0.8f * i / 20; r.Run(0.29f / 20); }
+  r.button[BUTTON_REC] = false;
+  r.Run(0.06f);
+  CHECK(r.app.takes().take(kX1).beats == 8);
+  CHECK(r.app.takes().take(kX1).origin == start / 4 * kFramesPerBeat);
+  CHECK(r.app.cv(kX1).live() == 0.0f);
+  size_t from = r.volts[kX1].size();
+  r.Run(2.0f);
+  std::vector<long> rising;
+  for (size_t i = from + 1; i < r.volts[kX1].size(); ++i) {
+    if (r.volts[kX1][i - 1] < 2.0f && r.volts[kX1][i] >= 2.0f) rising.push_back(i);
+  }
+  CHECK(rising.size() >= 3);
+  for (size_t i = 1; i < rising.size(); ++i) NEAR(rising[i] - rising[i - 1], 32 * 600, 30);
+}
+
 void TestHandsFree() {
   Rig r;
   Freeze(&r);
@@ -622,7 +729,7 @@ void TestFuzz() {
 #define T(name) { #name, Test##name }
 struct NamedTest { const char* name; void (*run)(); };
 static const NamedTest tests[] = {
-  T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(HandsFree),
+  T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(TakeLength), T(InSync), T(LettingGo), T(HandsFree),
   T(Stepped), T(LivePlay), T(UndoAndClear), T(Pairing), T(Density),
   T(DensityGivesNewPatterns), T(Interplay), T(CenterButton), T(Gates),
   T(Variation), T(HoldModes), T(SpeedAndWindow), T(SettingsRoundTrip), T(Fuzz)

@@ -20,12 +20,25 @@ class KnobTracker {
     anchor_ = rest_ = position;
     moving_ = false;
     idle_ = 0;
+    settle_ = 0;
+  }
+
+  // The knob has just been let go: what it still moves while the hand leaves
+  // it, and while its reading settles, is not a new movement.
+  void LetGo(float position) {
+    Init(position);
+    settle_ = static_cast<int>(kBlockRate * 0.2f);
   }
 
   // Call once per block. Returns true at the moment a movement starts.
   bool Process(float position) {
     float threshold = moving_ ? 0.003f : 0.012f;
     bool started = false;
+    if (settle_) {
+      --settle_;
+      anchor_ = rest_ = position;
+      return false;
+    }
     if (fabsf(position - anchor_) > threshold) {
       started = !moving_;
       if (started) {
@@ -50,6 +63,7 @@ class KnobTracker {
   float rest_;
   bool moving_;
   int idle_;
+  int settle_;
 };
 
 class CvChannel {

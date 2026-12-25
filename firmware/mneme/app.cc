@@ -516,7 +516,7 @@ void App::Process(const AppInput& in, AppOutput* out) {
         if (done >= 0) {
           cv_[done].EndLive();
           cv_[done].Calm();
-          tracker_[done].Init(reader_[cv_knob[done]].unscaled_pot());
+          tracker_[done].LetGo(reader_[cv_knob[done]].unscaled_pot());
         }
       }
       for (int c = 0; c < kNumCvs; ++c) {

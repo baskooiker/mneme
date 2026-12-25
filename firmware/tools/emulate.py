@@ -54,6 +54,8 @@ class Module:
         self.worst = 0
         self.overruns = 0
         self.clock_high = False
+        self.clock_position = 0
+        self.step_samples = STEP
         self.history = {name: [] for name in list(GATES) + ["Y", "X1", "X2", "X3"]}
         self.light_on = {k: 0 for k in LIGHTS}
         self.random = 12345
@@ -184,7 +186,8 @@ class Module:
             if self.sample % 5 == 0:
                 adc = [int(self.knob[k] * 65535) for k in KNOBS] + [32768] * 8
                 self.uc.mem_write(self.sym["adc"], struct.pack("<16H", *adc))
-            self.clock_high = self.sample % STEP < 300
+            self.clock_position = (self.clock_position + 1) % self.step_samples
+            self.clock_high = self.clock_position < self.step_samples // 4
             half = self.sample & 1
             # DMA1 HISR: half transfer or transfer complete of stream 5
             self.regs[0x40026004] = 1 << (11 if half else 10)
@@ -351,6 +354,36 @@ def stress():
     report(m)
 
 
+def tempo(change=False):
+    """A take repeats in sync with the clock, also when the clock changes."""
+    m = new_module(X1=0.1)
+    m.step_samples = 600               # 800 BPM, to keep the emulation short
+    m.run(0.1)
+    m.press("1")
+    m.turn("X1", 0.9, 0.29)            # about 31 of the 32 steps of 8 beats
+    m.turn("X1", 0.1, 0.29)
+    m.press()
+    released = m.sample
+    if change:
+        m.step_samples = 900
+    m.run(1.9 if change else 1.3)
+    h = m.history["X1"]
+    rising = [i for i in range(released, len(h)) if h[i - 1] < 2.5 <= h[i]]
+    periods = sorted({b - a for a, b in zip(rising, rising[1:])})
+    expected = 32 * m.step_samples
+    check(f"an 8 beat take, with a 16th every {m.step_samples} samples, repeats every "
+          f"{periods} samples, expected {expected}",
+          len(periods) > 0 and all(abs(p - expected) <= 0.01 * expected for p in periods))
+    quiet = max(abs(h[i] - h[i - 1]) for i in range(released + 3, released + 9000))
+    check(f"no jump after the button is let go (largest step {quiet:.2f} V)",
+          quiet < 0.6 and len(rising) >= 2)
+    report(m)
+
+
+def tempo_change():
+    tempo(True)
+
+
 def settings(m):
     return bytes(m.uc.mem_read(FLASH + 0x4000, 0x4000))
 
@@ -367,5 +400,5 @@ def run(name):
 
 
 if __name__ == "__main__":
-    with multiprocessing.Pool(3) as pool:
-        sys.exit(any(pool.map(run, sys.argv[3:] or ["pairing", "takes", "stress"])))
+    with multiprocessing.Pool(5) as pool:
+        sys.exit(any(pool.map(run, sys.argv[3:] or ["pairing", "takes", "stress", "tempo", "tempo_change"])))

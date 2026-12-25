@@ -15,7 +15,11 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 
 - **Hold button 1 and turn a CV knob.** The first of the four that moves claims the take. Holding still is recorded too, until you release.
 - **Hands-free:** tap button 1 to arm, turn, and tap again to close.
-- The take snaps to whole beats and stays where you played it in the bar. The maximum is 16 beats; if you go on longer, the last 16 are kept.
+- **A take is 1, 2, 4, 8 or 16 beats long,** so it always keeps its place in the bar and stays in sync with the gates. It gets the shortest of these that holds what you played. Letting go a little late does not make it longer.
+- It starts at the beat in which the knob started to move. If you let go before the take is full, the rest holds the last position of the knob.
+- Recording and playback both follow the clock: a take plays at the speed you recorded it at, and follows the clock when its tempo changes.
+- If you go on for more than 16 beats, the last 16 are kept.
+- **If a take plays too fast or repeats too soon,** check LENGTH and button 5. LENGTH has to be fully right to play whole takes. The light at button 5 has to be yellow: red is four times as fast, green four times as slow.
 - A channel without a take simply follows its knob.
 - **Undo the last take:** hold button 1 and tap button 2. The same again brings it back.
 - **Clear a take:** hold button 1 and tap the centre button. This clears the channel you turned last, which then follows its knob again. Undo brings it back.
@@ -104,10 +108,11 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 - **Firmware update:** holding button 1 while switching on starts the updater, as on the original.
 
 ## Status and tests
-The firmware is written and builds with GCC 4.8.3, the compiler of the original. **It has not run on a real module yet,** and nobody has heard the patterns. Checked on this PC:
+The firmware builds with GCC 4.8.3, the compiler of the original. It was first installed on the module on 24 December 2026. The checks below run on this PC, not on the module:
 
-- **All features on a simulated panel:** 19 tests with noisy knobs and an external clock, including random button mashing.
-- **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises.
+- **All features on a simulated panel:** 22 tests with noisy knobs and an external clock, including random button mashing.
+- **Sync:** takes that start and end anywhere in the bar play back at the same place in the bar, within 0.11 V of what was played, also after the tempo of the clock has changed.
+- **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises. An 8 beat take repeats every 8 beats, at two clock rates.
 - **Processor load:** the busiest block took 10,000 instructions. About 17,500 fit, estimated at 1.5 clock cycles each.
 - **The update audio:** the input stage and decoder of the original updater turn all four `.wav` files back into exactly the right firmware. With the long tone this still works when the level ramps, jumps or clips during the tone, as long as it is steady before the data starts.
 
@@ -148,3 +153,4 @@ These files start with a minute of steady tone, so there is time to set the leve
 - After live play, the output returns to the take.
 - No end-of-loop pulse.
 - Button 3 pairs CVs with gates, so the pattern length moved to button 4.
+- Takes are 1, 2, 4, 8 or 16 beats long, not any number of beats.
