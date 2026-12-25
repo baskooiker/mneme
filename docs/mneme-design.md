@@ -129,16 +129,16 @@ Run the tests with `firmware/mneme/test/run.sh`. `firmware/tools` has the check 
 ## Installing
 The files are in `firmware/build`. `firmware/build.sh mneme` builds the firmware again.
 
-1. Install `marbles/marbles-60s-tone.wav`, the unmodified original, first. This shows that updating works on your clone, and it is the way back.
-2. Then install `mneme/mneme-60s-tone.wav`.
+1. Install `marbles/marbles-10s-tone.wav`, the unmodified original, first. This shows that updating works on your clone, and it is the way back.
+2. Then install `mneme/mneme-10s-tone.wav`.
 
-These files start with a minute of steady tone, so there is time to set the level. The data starts at 1:01. The files without `-60s-tone` hold the same firmware with one second of tone.
+These files start with 10 seconds of steady tone, so there is time to set the level. The data starts at 0:11. The files without `-10s-tone` hold the same firmware with one second of tone.
 
 1. Connect the audio to the **RATE CV input**, with nothing else playing. Set the RATE knob, which is the input gain, to the middle.
 2. Hold button 1 while switching on. Lights 1 and 2 blink in turn.
 3. Play the file from the start.
 4. **During the tone,** raise the playback volume until the light at button 5 is yellow. Bright green also works. Use the RATE knob if the volume is not enough.
-5. **Hands off from 0:55.** Lights 1 and 2 blink faster while the data comes in, and all lights flash green when a part is written. At the end the module restarts by itself.
+5. **Hands off from 0:09.** Lights 1 and 2 blink faster while the data comes in, and all lights flash green when a part is written. At the end the module restarts by itself.
 
 - **All lights blinking red** means it failed, usually because the level changed during the data. Stop the file, press button 1 and play it again from the start.
 - Too loud is safer than too quiet.

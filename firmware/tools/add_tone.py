@@ -5,7 +5,7 @@ An update file starts with one second of silence and one second of tone before
 the data. That second is all the time there is to set the playback level. This
 writes a copy with a longer tone; the data that follows is unchanged.
 
-Usage: add_tone.py in.wav out.wav [seconds of tone, default 60]
+Usage: add_tone.py in.wav out.wav [seconds of tone, default 10]
 """
 import sys
 import wave
@@ -16,7 +16,7 @@ PERIOD = 8                      # samples of one cycle of the 6 kHz tone
 
 def main():
     source, target = sys.argv[1:3]
-    seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 60
+    seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 10
     with wave.open(source) as w:
         params = w.getparams()
         data = w.readframes(w.getnframes())
