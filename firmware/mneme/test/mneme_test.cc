@@ -258,6 +258,58 @@ void TestLettingGo() {
   for (size_t i = 1; i < rising.size(); ++i) NEAR(rising[i] - rising[i - 1], 32 * 600, 30);
 }
 
+void Densities(Rig* r, float a, float b, float c);
+std::vector<char> ClockSamples(const Rig& r);
+
+// With a clock of 16ths: a take is at most 4 bars (64 steps), and a gate
+// pattern is 2 bars (32 steps) of which the bars are not copies.
+void TestFourBarsAndTwoBars() {
+  Rig r;
+  Freeze(&r);
+  Densities(&r, 0.4f, 0.4f, 0.4f);
+  r.NextBar();
+  r.Press(BUTTON_REC);
+  uint32_t start = r.app.transport().step();
+  size_t clocks = r.clocks.size();
+  for (int i = 0; i < 4; ++i) {                 // a different height in every bar
+    r.Turn(KNOB_X3, 0.2f + 0.2f * i, 0.2f);
+    r.RunTo(start + 16 * (i + 1));
+  }
+  r.Release(BUTTON_REC);
+  CHECK(r.clocks.size() - clocks == 64 || r.clocks.size() - clocks == 65);
+  CHECK(r.app.takes().take(3).beats == 16);
+  for (int bar = 0; bar < 12; ++bar) {
+    r.RunTo(start + 64 + bar * 16 + 12);
+    NEAR(r.Volt(3), 1.0 + (bar % 4), 0.05);
+  }
+  // Gates: the same every 32 steps, and not the same every 16.
+  int copies = 0, n = 0;
+  for (int seed = 1; seed <= 20; ++seed) {
+    Rig q(seed);
+    Freeze(&q);
+    Densities(&q, 0.4f, 0.4f, 0.4f);
+    q.NextBar();
+    uint32_t first = q.app.transport().step();
+    size_t from = q.gates[0].size();
+    q.RunTo(first + 64);
+    std::vector<char> clock = ClockSamples(q);
+    for (int g = 0; g < 3; ++g) {
+      uint64_t hits = 0;
+      int step = -1;
+      for (size_t i = from; i < q.gates[g].size(); ++i) {
+        step += clock[i];
+        if (q.gates[g][i] && !q.gates[g][i - 1]) hits |= 1ULL << step;
+      }
+      CHECK((hits >> 32) == (hits & 0xffffffffULL));
+      NEAR(Bits(hits & 0xffffffffULL), 13, 1);
+      copies += ((hits >> 16) & 0xffff) == (hits & 0xffff);
+      ++n;
+    }
+  }
+  printf("  two bars the same in %d of %d patterns\n", copies, n);
+  CHECK(copies * 3 < n);
+}
+
 void TestHandsFree() {
   Rig r;
   Freeze(&r);
@@ -399,23 +451,26 @@ void TestPairing() {
   int count[3];
   for (int g = 0; g < 3; ++g) count[g] = Bits(Hits(r, g));
 
-  // Select t2 with its density knob and pair X1 and Y with it.
+  // Select t2 with its density knob and pair X1 and Y with it. The lights:
+  // 5, 3 and 1 for t1 to t3; centre, 2, 4 and 6 for Y and X1 to X3.
+  #define LIT(r) (r.Lit(BUTTON_REC) | r.Lit(BUTTON_2) << 1 | r.Lit(BUTTON_3) << 2 | \
+      r.Lit(BUTTON_4) << 3 | r.Lit(BUTTON_5) << 4 | r.Lit(BUTTON_6) << 5 | r.Lit(BUTTON_CENTER) << 6)
+  const int k1 = 1, k2 = 2, k3 = 4, k5 = 16, kCentre = 64;
   r.Press(BUTTON_3);
   CHECK(r.app.mode() == MODE_PAIR);
-  CHECK(r.Lit(BUTTON_REC) && !r.Lit(BUTTON_CENTER) && !r.Lit(BUTTON_2));
+  CHECK(LIT(r) == k5);                          // t1, nothing paired
   r.Turn(KNOB_T2, 0.8f, 0.3f);
-  CHECK(!r.Lit(BUTTON_REC) && r.Lit(BUTTON_CENTER) && !r.Lit(BUTTON_2));
-  CHECK(!r.Lit(BUTTON_3) && !r.Lit(BUTTON_4) && !r.Lit(BUTTON_5) && !r.Lit(BUTTON_6));
+  CHECK(LIT(r) == k3);                          // t2
   r.Turn(KNOB_X1, 0.5f, 0.2f);
   r.Turn(KNOB_Y, 0.5f, 0.2f);
-  CHECK(r.Lit(BUTTON_3) && !r.Lit(BUTTON_4) && r.Lit(BUTTON_5) && !r.Lit(BUTTON_6));
+  CHECK(LIT(r) == (k3 | k2 | kCentre));         // with X1 and Y
   r.Turn(KNOB_Y, 0.3f, 0.2f);                   // and disconnect Y again
-  CHECK(r.Lit(BUTTON_3) && !r.Lit(BUTTON_5));
+  CHECK(LIT(r) == (k3 | k2));
   r.Turn(KNOB_T3, 0.5f, 0.2f);                  // t3 has no pairs
-  CHECK(r.Lit(BUTTON_2) && !r.Lit(BUTTON_3));
+  CHECK(LIT(r) == k1);
   r.Turn(KNOB_X1, 0.3f, 0.2f);                  // not a disconnect from t2
   r.Turn(KNOB_T2, 0.7f, 0.2f);
-  CHECK(r.Lit(BUTTON_CENTER) && r.Lit(BUTTON_3));
+  CHECK(LIT(r) == (k3 | k2));
   r.Release(BUTTON_3);
   CHECK(r.app.settings().pair[kX1] == 2 && r.app.settings().pair[0] == 0);
   CHECK(r.app.takes().take(kX1).valid());
@@ -486,6 +541,13 @@ void TestDensity() {
   r.cv[KNOB_T1] = 5.0f;
   r.Run(0.3f);
   CHECK(Hits(r, 0) == 0xffffffff);
+  // The RATE input has its own scale in the calibration.
+  r.knob[KNOB_RATE] = 0.0f; r.cv[KNOB_RATE] = 0.0f;
+  r.Run(0.3f);
+  CHECK(Hits(r, 1) == 0);
+  r.cv[KNOB_RATE] = 2.5f;
+  r.Run(0.3f);
+  NEAR(Bits(Hits(r, 1)), 16, 1);
 }
 
 void TestDensityGivesNewPatterns() {
@@ -649,8 +711,10 @@ void TestHoldModes() {
   r.Turn(KNOB_LENGTH, 0.0f, 0.3f); r.Run(0.1f);
   r.Release(BUTTON_5);
   CHECK(r.app.settings().tempo == 0);
-  r.Tap(BUTTON_5);
-  CHECK(r.app.settings().speed[0] == SPEED_QUADRUPLE);
+  CHECK(r.app.light(BUTTON_5).level == 0);
+  AppSettings before = r.app.settings();
+  r.Tap(BUTTON_5);                              // does nothing
+  CHECK(!memcmp(&before, &r.app.settings(), sizeof(before)));
 
   r.app.TakeSaveRequest();
   r.Press(BUTTON_3); r.Press(BUTTON_4); r.Run(0.5f);
@@ -661,20 +725,16 @@ void TestHoldModes() {
   CHECK(r.app.mode() == MODE_PLAY && !r.app.TakeSaveRequest());
 }
 
-void TestSpeedAndWindow() {
+void TestWindow() {
   Rig r;
   Freeze(&r);
   RecordGesture(&r, KNOB_X1);
-  r.Tap(BUTTON_5);                              // x4: a bar in a beat
+  r.Tap(BUTTON_5);                              // has no effect on the speed
   r.NextBar();
   size_t a = r.volts[kX1].size();
-  r.Run(2.0f);
-  double worst = 0;
-  for (int i = 200; i < 40000; ++i) worst = std::max(worst, fabs(double(r.volts[kX1][a + i] - r.volts[kX1][a + i + 16000])));
-  NEAR(worst, 0, 0.2);
-  NEAR(r.volts[kX1][a + 6000], 4.5, 0.1);
-  r.Tap(BUTTON_5); r.Tap(BUTTON_5);
-  CHECK(r.app.settings().speed[1] == SPEED_NORMAL);
+  r.Run(2.1f);
+  NEAR(r.volts[kX1][a + 24000], 4.5, 0.1);
+  NEAR(r.volts[kX1][a + 60000], 1.5, 0.1);
   r.Turn(KNOB_LENGTH, 0.09f, 0.2f);             // two beats
   r.NextBar();
   a = r.volts[kX1].size();
@@ -688,7 +748,7 @@ void TestSettingsRoundTrip() {
   for (int n = 0; n < 2000; ++n) {
     AppSettings a, b;
     memset(&a, 0, sizeof(a)); memset(&b, 0, sizeof(b));
-    for (int i = 0; i < 4; ++i) { a.pair[i] = rng.Below(4); a.speed[i] = rng.Below(3); a.range[i] = rng.Below(3); }
+    for (int i = 0; i < 4; ++i) { a.pair[i] = rng.Below(4); a.range[i] = rng.Below(3); }
     for (int i = 0; i < 3; ++i) a.pattern_length[i] = 1 + rng.Below(32);
     a.stepped = rng.Below(2); a.frozen = rng.Below(2); a.tempo = rng.Below(64);
     uint8_t bytes[kNumSettingsBytes];
@@ -729,10 +789,10 @@ void TestFuzz() {
 #define T(name) { #name, Test##name }
 struct NamedTest { const char* name; void (*run)(); };
 static const NamedTest tests[] = {
-  T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(TakeLength), T(InSync), T(LettingGo), T(HandsFree),
+  T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(FourBarsAndTwoBars), T(TakeLength), T(InSync), T(LettingGo), T(HandsFree),
   T(Stepped), T(LivePlay), T(UndoAndClear), T(Pairing), T(Density),
   T(DensityGivesNewPatterns), T(Interplay), T(CenterButton), T(Gates),
-  T(Variation), T(HoldModes), T(SpeedAndWindow), T(SettingsRoundTrip), T(Fuzz)
+  T(Variation), T(HoldModes), T(Window), T(SettingsRoundTrip), T(Fuzz)
 };
 
 int main(int argc, char** argv) {

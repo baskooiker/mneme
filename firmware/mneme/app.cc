@@ -11,10 +11,11 @@ using namespace stmlib;
 const int cv_knob[kNumCvs] = { KNOB_Y, KNOB_X1, KNOB_X2, KNOB_X3 };
 const int gate_knob[kNumGates] = { KNOB_T1, KNOB_T2, KNOB_T3 };
 
-// The lights that stand for the channels in pairing mode. Lights 5, 3, 4 and 6
-// are next to the knobs of Y, X1, X2 and X3.
-const int cv_light[kNumCvs] = { BUTTON_5, BUTTON_3, BUTTON_4, BUTTON_6 };
-const int gate_light[kNumGates] = { BUTTON_REC, BUTTON_CENTER, BUTTON_2 };
+// The lights that stand for the channels in pairing mode: the lights on the
+// left for the gates, those on the right and the centre one for the CVs. A
+// knob has the light beside it; JITTER and STEPS have the ones at the top.
+const int gate_light[kNumGates] = { BUTTON_5, BUTTON_3, BUTTON_REC };
+const int cv_light[kNumCvs] = { BUTTON_CENTER, BUTTON_2, BUTTON_4, BUTTON_6 };
 
 const float kTurn = 0.03f;           // how far a knob has to turn in a mode
 const uint8_t kMagic = 0x4d;
@@ -27,7 +28,6 @@ const marbles::CvReaderChannel::Settings reader_settings = {
 void AppSettings::Init() {
   for (int i = 0; i < kNumCvs; ++i) {
     pair[i] = 0;
-    speed[i] = SPEED_NORMAL;
     range[i] = RANGE_5V;
   }
   for (int i = 0; i < kNumGates; ++i) {
@@ -40,10 +40,10 @@ void AppSettings::Init() {
 void AppSettings::Pack(uint8_t* b) const {
   uint16_t lengths = 0;
   b[0] = kMagic;
-  b[1] = b[4] = b[5] = 0;
+  b[1] = b[5] = 0;
+  b[4] = 0;                          // not in use
   for (int i = 0; i < kNumCvs; ++i) {
     b[1] |= pair[i] << (2 * i);
-    b[4] |= speed[i] << (2 * i);
     b[5] |= range[i] << (2 * i);
   }
   for (int i = 0; i < kNumGates; ++i) {
@@ -61,7 +61,6 @@ bool AppSettings::Unpack(const uint8_t* b) {
   uint16_t lengths = b[2] | (b[3] << 8);
   for (int i = 0; i < kNumCvs; ++i) {
     pair[i] = (b[1] >> (2 * i)) & 3;
-    speed[i] = min((b[4] >> (2 * i)) & 3, SPEED_LAST - 1);
     range[i] = min((b[5] >> (2 * i)) & 3, RANGE_LAST - 1);
   }
   for (int i = 0; i < kNumGates; ++i) {
@@ -112,7 +111,6 @@ void App::Init(uint32_t seed, float* cv_scale, float* cv_offset) {
 void App::ApplySettings(const AppSettings& settings) {
   settings_ = settings;
   for (int i = 0; i < kNumCvs; ++i) {
-    cv_[i].set_speed(Speed(settings_.speed[i]));
     cv_[i].set_range(Range(settings_.range[i]));
   }
   for (int i = 0; i < kNumGates; ++i) {
@@ -145,9 +143,9 @@ void App::ReadKnobs(const uint16_t* adc) {
     knob_cv_[i] = reader_[i].cv();
   }
   // The calibration of this input is in semitones, 60 for 5V.
-  knob_cv_[KNOB_X1] /= 60.0f;
+  knob_cv_[KNOB_RATE] /= 60.0f;
   // SPREAD is sampled twice; the LENGTH knob has no CV input.
-  knob_cv_[KNOB_X2] = 0.5f * (knob_cv_[KNOB_X2] + knob_cv_[KNOB_LENGTH]);
+  knob_cv_[KNOB_SPREAD] = 0.5f * (knob_cv_[KNOB_SPREAD] + knob_cv_[KNOB_LENGTH]);
 
   float beats = knob_[KNOB_LENGTH] * kMaxBeats;    // 0..16
   if (beats > static_cast<float>(window_) + 0.1f ||
@@ -233,7 +231,7 @@ void App::OnPress(int button) {
         mode_button_ = button;
         EnterMode(button == BUTTON_3 ? MODE_PAIR
             : (button == BUTTON_4 ? MODE_PATTERN_LENGTH
-                : (button == BUTTON_5 ? MODE_SPEED : MODE_RANGE)));
+                : (button == BUTTON_5 ? MODE_TEMPO : MODE_RANGE)));
       }
       break;
   }
@@ -259,8 +257,8 @@ void App::OnRelease(int button, int held) {
     }
   } else if (mode_ != MODE_PLAY && button == mode_button_) {
     bool tapped = !mode_used_ && held < kTapTime;
-    if (tapped && (mode_ == MODE_SPEED || mode_ == MODE_RANGE)) {
-      uint8_t* value = mode_ == MODE_SPEED ? settings_.speed : settings_.range;
+    if (tapped && mode_ == MODE_RANGE) {
+      uint8_t* value = settings_.range;
       uint8_t next = (value[0] + 1) % 3;
       fill(&value[0], &value[kNumCvs], next);
       ApplySettings(settings_);
@@ -299,10 +297,7 @@ void App::TurnInMode(int knob, float position, float delta) {
   } else if (mode_ == MODE_PATTERN_LENGTH && gate >= 0) {
     settings_.pattern_length[gate] = 1 + static_cast<int>(
         Clamp((position - 0.02f) / 0.96f, 0.0f, 1.0f) * (kPatternSteps - 1) + 0.5f);
-  } else if (mode_ == MODE_SPEED && cv >= 0) {
-    settings_.speed[cv] = third;
-    edited_ = cv;
-  } else if (mode_ == MODE_SPEED && knob == KNOB_LENGTH) {
+  } else if (mode_ == MODE_TEMPO && knob == KNOB_LENGTH) {
     settings_.tempo = static_cast<int>(
         Clamp((position - 0.02f) / 0.96f, 0.0f, 1.0f) * 63.0f + 0.5f);
   } else if (mode_ == MODE_RANGE && cv >= 0) {
@@ -435,17 +430,16 @@ void App::UpdateLights() {
     SetLight(BUTTON_4, LIGHT_ORANGE, 16);
   }
 
-  // Lights 5 and 6 are off if the channels do not agree.
-  const uint8_t* values[2] = { settings_.speed, settings_.range };
-  const int lights[2] = { BUTTON_5, BUTTON_6 };
-  for (int i = 0; i < 2; ++i) {
-    bool editing = edited_ >= 0 && mode_ == (i ? MODE_RANGE : MODE_SPEED);
-    const uint8_t* v = values[i];
-    if (editing) {
-      SetLight(lights[i], LightColor(LIGHT_GREEN + v[edited_]), 16);
-    } else if (v[0] == v[1] && v[1] == v[2] && v[2] == v[3]) {
-      SetLight(lights[i], LightColor(LIGHT_GREEN + v[0]), 16);
-    }
+  if (mode_ == MODE_TEMPO) {
+    SetLight(BUTTON_5, LIGHT_ORANGE, 16);
+  }
+
+  // Light 6 is off if the channels do not have the same range.
+  const uint8_t* v = settings_.range;
+  if (edited_ >= 0 && mode_ == MODE_RANGE) {
+    SetLight(BUTTON_6, LightColor(LIGHT_GREEN + v[edited_]), 16);
+  } else if (v[0] == v[1] && v[1] == v[2] && v[2] == v[3]) {
+    SetLight(BUTTON_6, LightColor(LIGHT_GREEN + v[0]), 16);
   }
 }
 

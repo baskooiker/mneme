@@ -5,8 +5,9 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 ![Panel map](images/1-panel.png)
 
 ## The two halves
-- **Four CV channels,** same order left to right: BIAS left → Y, RATE → X1, SPREAD → X2, BIAS right → X3.
-- **Three gate channels:** JITTER → t1, DEJA VU → t2, STEPS → t3. Each knob is the density of its gate.
+- **The seven knobs around LENGTH are, from left to right, the seven outputs from left to right.** The left half of the panel is the gates, the right half the CVs.
+- **Three gate channels:** left BIAS → t1, RATE → t2, JITTER → t3. Each knob is the density of its gate.
+- **Four CV channels:** DEJA VU → Y, STEPS → X1, SPREAD → X2, right BIAS → X3.
 - The gates no longer follow the CVs. The two halves only share the clock.
 - Every knob except LENGTH has its own CV input, so the densities can be modulated too. CV is added live and never recorded.
 
@@ -15,11 +16,11 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 
 - **Hold button 1 and turn a CV knob.** The first of the four that moves claims the take. Holding still is recorded too, until you release.
 - **Hands-free:** tap button 1 to arm, turn, and tap again to close.
-- **A take is 1, 2, 4, 8 or 16 beats long,** so it always keeps its place in the bar and stays in sync with the gates. It gets the shortest of these that holds what you played. Letting go a little late does not make it longer.
+- **A take is at most 4 bars long:** 64 steps of the 16th clock. Its length is 1 beat, 2 beats, 1 bar, 2 bars or 4 bars, so it always keeps its place in the bar and stays in sync with the gates. It gets the shortest of these that holds what you played. Letting go a little late does not make it longer.
 - It starts at the beat in which the knob started to move. If you let go before the take is full, the rest holds the last position of the knob.
 - Recording and playback both follow the clock: a take plays at the speed you recorded it at, and follows the clock when its tempo changes.
-- If you go on for more than 16 beats, the last 16 are kept.
-- **If a take plays too fast or repeats too soon,** check LENGTH and button 5. LENGTH has to be fully right to play whole takes. The light at button 5 has to be yellow: red is four times as fast, green four times as slow.
+- If you go on for more than 4 bars, the last 4 are kept.
+- **If a take repeats too soon,** check LENGTH. It has to be fully right to play whole takes.
 - A channel without a take simply follows its knob.
 - **Undo the last take:** hold button 1 and tap button 2. The same again brings it back.
 - **Clear a take:** hold button 1 and tap the centre button. This clears the channel you turned last, which then follows its knob again. Undo brings it back.
@@ -48,10 +49,12 @@ The lights at the buttons show the pairing, and nothing else, while you hold but
 
 | Gate | Light | | CV | Light |
 |---|---|---|---|---|
-| t1 | 1 | | Y | 5 |
-| t2 | centre | | X1 | 3 |
-| t3 | 2 | | X2 | 4 |
-| | | | X3 | 6 |
+| t1, left BIAS | 5 | | Y, DEJA VU | centre |
+| t2, RATE | 3 | | X1, STEPS | 2 |
+| t3, JITTER | 1 | | X2, SPREAD | 4 |
+| | | | X3, right BIAS | 6 |
+
+The lights on the left are the gates, those on the right the CVs. A knob has the light beside it; JITTER and STEPS have the two at the top, and DEJA VU the centre one.
 
 - The lights at the output jacks can't be used for this: they follow the outputs and the processor can't set them separately. The outputs keep playing.
 - Turning knobs in pairing mode changes no density, output or take. Afterwards a knob takes over gradually as you turn it.
@@ -71,7 +74,7 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 ### Density
 ![Density](images/6-density.png)
 
-- The knob runs from silent to every 16th, over a two-bar pattern.
+- A pattern is 32 steps, two bars, as on Kairos. The knob runs from silent to every 16th. The two bars are not copies of each other.
 - Turning up only adds hits, turning down only removes them. The hits that stay never move.
 - **Down and back up gives a new pattern,** because turning up again deals that channel a new style. All the way to zero and back changes the most.
 
@@ -96,21 +99,22 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 - **Hold it for a second** to freeze the gates and the CV variation, and again to let go. The light is off while frozen. The density knobs keep working.
 
 ## Everything else
-- **LENGTH** plays only the first 1 to 16 beats of each CV take. Fully right plays whole takes.
-- **Pattern length per gate:** hold button 4 and turn a density knob, 1 to 32 steps, like holding the encoder on Kairos.
+- **LENGTH** plays only the first 1 to 16 beats of each CV take, a quarter of a bar to 4 bars. Fully right plays whole takes.
+- **Pattern length per gate:** 32 steps unless you shorten it. Hold button 4 and turn a density knob, 1 to 32 steps, like holding the encoder on Kairos.
 - **Gate lengths** vary per hit, short, regular or tied, as on Kairos.
-- **Buttons 5 and 6** set the speed and voltage range of the CVs. Hold one and turn a CV knob to set a single channel.
-- **Clock:** Kairos OUT4 (16ths) into the left CLOCK, Kairos GATE OUT into the right CLOCK as reset. Without a clock it falls back to an internal tempo: hold button 5 and turn LENGTH.
+- **Button 6** sets the voltage range of the CVs. Hold it and turn a CV knob to set a single channel.
+- **Takes always play at the speed of the clock.** There is no setting to play them faster or slower.
+- **Clock:** Kairos OUT4 (16ths) into the left CLOCK, Kairos GATE OUT into the right CLOCK as reset. Without a clock it falls back to an internal tempo: hold button 5 and turn LENGTH. Button 5 does nothing else.
 - **Lights:** buttons 1 and 2 and the centre light are green only, so recording can't show red. Breathing works; the original firmware already fades these lights.
 - **Buttons 3 and 4** do nothing when tapped.
-- **Settings are saved by themselves:** pairings, pattern lengths, speeds, ranges, tempo, button 2 and freeze.
+- **Settings are saved by themselves:** pairings, pattern lengths, ranges, tempo, button 2 and freeze.
 - **Takes are saved on request:** hold 3 + 4 for a second. The outputs freeze for a second or two, and all lights flash.
 - **Firmware update:** holding button 1 while switching on starts the updater, as on the original.
 
 ## Status and tests
 The firmware builds with GCC 4.8.3, the compiler of the original. It was first installed on the module on 24 December 2026. The checks below run on this PC, not on the module:
 
-- **All features on a simulated panel:** 22 tests with noisy knobs and an external clock, including random button mashing.
+- **All features on a simulated panel:** 24 tests with noisy knobs and an external clock, including random button mashing.
 - **Sync:** takes that start and end anywhere in the bar play back at the same place in the bar, within 0.11 V of what was played, also after the tempo of the clock has changed.
 - **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises. An 8 beat take repeats every 8 beats, at two clock rates.
 - **Processor load:** the busiest block took 10,000 instructions. About 17,500 fit, estimated at 1.5 clock cycles each.
@@ -148,9 +152,10 @@ These files start with 10 seconds of steady tone, so there is time to set the le
 ## Decided
 - Button 1 records. Button 2 sets smooth or stepped for the next take only; existing takes never change.
 - Groove and interplay are always automatic, without controls.
-- JITTER, DEJA VU and STEPS are gate densities. CV variation is fixed.
-- RATE and SPREAD are CV channel knobs; internal tempo is hidden.
+- Left BIAS, RATE and JITTER are gate densities. DEJA VU, STEPS, SPREAD and right BIAS are the CV knobs. CV variation is fixed.
+- Internal tempo is hidden behind button 5.
+- No setting for the speed of a take: it was confusing.
 - After live play, the output returns to the take.
 - No end-of-loop pulse.
 - Button 3 pairs CVs with gates, so the pattern length moved to button 4.
-- Takes are 1, 2, 4, 8 or 16 beats long, not any number of beats.
+- Takes are 1 beat, 2 beats, 1 bar, 2 bars or 4 bars long, not any number of beats. Gate patterns are up to 32 steps.

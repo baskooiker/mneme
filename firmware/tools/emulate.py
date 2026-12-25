@@ -29,7 +29,9 @@ BUTTONS = {"1": (GPIOB, 11), "3": (GPIOB, 14), "5": (GPIOB, 15), "2": (GPIOC, 15
 LIGHTS = {"1": (GPIOB, 10), "3": (GPIOB, 12), "5": (GPIOC, 6), "2": (GPIOB, 9),
           "4": (GPIOB, 7), "6": (GPIOB, 5), "centre": (GPIOB, 3)}
 GATES = {"t1": (GPIOC, 11), "t2": (GPIOA, 11), "t3": (GPIOA, 12)}
-KNOBS = {"t2": 0, "length": 1, "X1": 2, "Y": 3, "t1": 4, "X2": 5, "X3": 6, "t3": 7}
+# By what they control: DEJA VU, LENGTH, RATE, left BIAS, JITTER, SPREAD, right
+# BIAS and STEPS, in the order of the converter
+KNOBS = {"Y": 0, "length": 1, "t2": 2, "t1": 3, "t3": 4, "X2": 5, "X3": 6, "X1": 7}
 
 
 def symbols(elf):
@@ -293,10 +295,10 @@ def pairing():
     m.press("3")
     m.turn("t2", 0.7, 0.06)
     m.run(0.03)
-    check(f"pairing mode, t2 selected: lights {sorted(m.lit())}", m.lit() == {"centre"})
+    check(f"pairing mode, t2 selected: lights {sorted(m.lit())}", m.lit() == {"3"})
     m.turn("X1", 0.6, 0.06)
     m.run(0.03)
-    check(f"X1 paired: lights {sorted(m.lit())}", m.lit() == {"centre", "3"})
+    check(f"X1 paired: lights {sorted(m.lit())}", m.lit() == {"3", "2"})
     m.press()
     begin, before, m.erased = m.sample, settings(m), []
     m.turn("X1", 0.9, 0.5)

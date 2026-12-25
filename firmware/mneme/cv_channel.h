@@ -10,7 +10,6 @@
 
 namespace mneme {
 
-enum Speed { SPEED_QUARTER, SPEED_NORMAL, SPEED_QUADRUPLE, SPEED_LAST };
 enum Range { RANGE_2V, RANGE_5V, RANGE_BIPOLAR, RANGE_LAST };
 
 // Notices when a knob is being turned, and when it has been left alone.
@@ -70,7 +69,6 @@ class CvChannel {
  public:
   void Init(Rng* rng) {
     rng_ = rng;
-    speed_ = SPEED_NORMAL;
     range_ = RANGE_5V;
     live_ = 0.0f;
     smooth_ = raw_ = held_ = 0.0f;
@@ -79,9 +77,7 @@ class CvChannel {
     Calm();
   }
 
-  inline void set_speed(Speed speed) { speed_ = speed; }
   inline void set_range(Range range) { range_ = range; }
-  inline Speed speed() const { return speed_; }
   inline Range range() const { return range_; }
 
   // Drop all variation and return to the take as it was recorded.
@@ -187,13 +183,6 @@ class CvChannel {
       uint32_t* playback_step) {
     float f = phase * kFramesPerStep;
     uint32_t frame = step * kFramesPerStep;
-    if (speed_ == SPEED_QUADRUPLE) {
-      frame *= 4;
-      f *= 4.0f;
-    } else if (speed_ == SPEED_QUARTER) {
-      f = (f + static_cast<float>((step & 3) * kFramesPerStep)) * 0.25f;
-      frame = (step >> 2) * kFramesPerStep;
-    }
     uint32_t whole = static_cast<uint32_t>(f);
     float fraction = f - static_cast<float>(whole);
     frame += whole;
@@ -239,7 +228,6 @@ class CvChannel {
   static const float kSwapChance;     // per beat
 
   Rng* rng_;
-  Speed speed_;
   Range range_;
   float live_;
   float amount_;

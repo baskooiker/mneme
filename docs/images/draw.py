@@ -20,7 +20,7 @@ def title(t,s): return [tx(40,44,t,24,w=700),tx(40,70,s,15,SEC)]
 sm=lambda v,n:np.convolve(np.pad(v,n,mode='edge'),np.ones(n)/n,'same')[n:-n]
 
 # 1. panel
-b=title('Panel map','Knob, button and jack positions from the Marbles v70 panel file. Colours = the four CV channels; purple = gates.')
+b=title('Panel map','Knob, button and jack positions from the Marbles v70 panel file. The seven knobs are, left to right, the seven outputs. Purple = gates; other colours = the four CV channels.')
 ox,oy=330,-10
 P=lambda x,y:(ox+x,oy+y)
 b.append(rc(ox,oy+110,900,1060,'#fafafa',r=10,s=AX))
@@ -28,9 +28,9 @@ def knob(x,y,r,col,name,sub):
     X,Y=P(x,y); f=col or '#fff'
     b.append(ci(X,Y,r,f if col else '#fff',INK,2)); b.append(ln(X,Y-r+4,X,Y-r*0.4,INK,4))
     b.append(tx(X,Y+r+20,name,16,a='middle',w=700)); b.append(tx(X,Y+r+38,sub,13,SEC,'middle'))
-for (x,y,r,k,n) in [(93,574,42,'Y','BIAS'),(230,346,72,'X1','RATE'),(668,346,72,'X2','SPREAD'),(805,574,42,'X3','BIAS')]: knob(x,y,r,C[k],n,f'channel {k}')
-knob(449,218,42,GL,'DEJA VU','density of t2'); knob(449,503,42,None,'LENGTH','loop window, beats')
-knob(310,725,42,GL,'JITTER','density of t1'); knob(588,725,42,GL,'STEPS','density of t3')
+for (x,y,r,k,n) in [(449,218,42,'Y','DEJA VU'),(588,725,42,'X1','STEPS'),(668,346,72,'X2','SPREAD'),(805,574,42,'X3','BIAS')]: knob(x,y,r,C[k],n,f'channel {k}')
+knob(230,346,72,GL,'RATE','density of t2'); knob(449,503,42,None,'LENGTH','loop window, beats')
+knob(93,574,42,GL,'BIAS','density of t1'); knob(310,725,42,GL,'JITTER','density of t3')
 def btn(x,y,r,led,n,lit=False):
     X,Y=P(x,y); b.append(ci(X,Y,r,'#d9f2dc' if lit else '#e9e9e9'));
     if led: b.append(ci(*P(*led),7,'#fff'))
@@ -39,9 +39,9 @@ X,Y=P(162,174); b+=[ci(X,Y,30,INK),tx(X,Y+6,'REC',15,'#fff','middle',700)]
 btn(736,174,30,None,'2',True)
 btn(68,381,22,(68,325),'3');btn(831,381,22,(831,325),'4');btn(262,587,22,(262,540),'5');btn(637,587,22,(637,540),'6')
 X,Y=P(449,662); b+=[ci(X,Y,28,'#e9e9e9'),tx(X,Y+6,'NEW',14,a='middle',w=700),ci(*P(449,712),7,'#0aac23')]
-for x,n,k in [(93,'CLOCK',None),(212,'RATE','X1'),(331,'JITTER','G'),(449,'DEJA VU','G'),(568,'STEPS','G'),(687,'SPREAD','X2'),(805,'RESET',None)]:
+for x,n,k in [(93,'CLOCK',None),(212,'RATE','G'),(331,'JITTER','G'),(449,'DEJA VU','Y'),(568,'STEPS','X1'),(687,'SPREAD','X2'),(805,'RESET',None)]:
     X,Y=P(x,950); b+=[ci(X,Y,28,'#fff',C.get(k,INK),5 if k else 1.5),ci(X,Y,12,'#777'),tx(X,Y-38,n,13,SEC,'middle')]
-for x,k in [(93,'Y'),(805,'X3')]:
+for x,k in [(93,'G'),(805,'X3')]:
     X,Y=P(x,806); b+=[ci(X,Y,28,'#fff',C[k],5),ci(X,Y,12,'#777'),tx(X,Y-38,'BIAS',13,SEC,'middle')]
 b.append(rc(ox+38,oy+1010,824,142,'#4a4a4a',r=8))
 for x,n in zip([93,212,331,449,568,687,805],['t1','t2','t3','Y','X1','X2','X3']):
@@ -51,11 +51,11 @@ def note(x,y,h,*l,sw=None):
     if sw: b.append(rc(x,y-13,14,14,sw,r=3))
     b.append(tx(x+(22 if sw else 0),y,h,16,w=700))
     for i,s in enumerate(l): b.append(tx(x,y+21+i*19,s,14,SEC))
-note(36,240,'1  REC','Hold: record while held','Tap: arm, tap to close','Hold 1 + tap 2: undo','Hold 1 + tap centre:','clear the last channel')
+note(36,240,'1  REC','Hold: record while held,','up to 4 bars','Tap: arm, tap to close','Hold 1 + tap 2: undo','Hold 1 + tap centre:','clear the last channel')
 note(36,440,'3  PAIRING','Hold + density knob:','choose the gate','Hold + CV knob: right =','connect, left = disconnect')
-note(36,650,'5  SPEED','/4, x1, x4 as printed','Hold + channel knob:','speed of that channel','Hold + LENGTH:','internal tempo')
+note(36,650,'5  TEMPO','Hold + LENGTH: tempo,','used without a clock','Tap: nothing')
 note(36,1025,'CLOCK','16ths, from Kairos OUT4')
-note(36,1085,'t1  t2  t3','Three equal gate channels')
+note(36,1085,'t1  t2  t3','Three equal gate channels,','patterns of up to 32 steps')
 note(1262,240,'2  SMOOTH / STEPPED','Tap: how the next take','is recorded','Breathes = smooth','Blinks = stepped 16ths')
 note(1262,440,'4  PATTERN LENGTH','Hold + density knob:','1 to 32 steps','Hold 3 + 4: save takes')
 note(1262,650,'6  RANGE','0-2V, 0-5V, ±5V','as printed','Hold + channel knob:','depth of that channel')

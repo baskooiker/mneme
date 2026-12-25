@@ -34,7 +34,7 @@ struct Rig {
     for (int i = 0; i < NUM_KNOBS; ++i) {
       scale[i] = -2.0f; offset[i] = 1.0f; knob[i] = 0.0f; cv[i] = 0.0f;
     }
-    scale[KNOB_X1] = -120.0f; offset[KNOB_X1] = 60.0f;
+    scale[KNOB_RATE] = -120.0f; offset[KNOB_RATE] = 60.0f;
     knob[KNOB_LENGTH] = 1.0f;
     for (int i = 0; i < NUM_BUTTONS; ++i) button[i] = false;
     clock_patched = reset_patched = clock_on = true;
@@ -55,7 +55,7 @@ struct Rig {
     uint16_t adc[NUM_KNOBS * 2];
     for (int i = 0; i < NUM_KNOBS; ++i) {
       adc[i] = Clamp(knob[i] * 65535.0f + Noise(), 0, 65535);
-      float v = i == KNOB_LENGTH ? cv[KNOB_X2] : cv[i];
+      float v = i == KNOB_LENGTH ? cv[KNOB_SPREAD] : cv[i];
       adc[NUM_KNOBS + i] = Clamp((0.5f - v / 10.0f) * 65535.0f + Noise(), 0, 65535);
     }
     stmlib::GateFlags clock[kBlockSize], reset[kBlockSize];

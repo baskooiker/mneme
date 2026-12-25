@@ -29,17 +29,28 @@ enum Button {
   NUM_BUTTONS
 };
 
-// In the order of marbles/drivers/adc.h.
+// By their names on the panel, in the order of marbles/drivers/adc.h.
 enum Knob {
-  KNOB_T2,          // DEJA VU
+  KNOB_DEJA_VU,
   KNOB_LENGTH,
-  KNOB_X1,          // RATE
-  KNOB_Y,           // left BIAS
-  KNOB_T1,          // JITTER
-  KNOB_X2,          // SPREAD
-  KNOB_X3,          // right BIAS
-  KNOB_T3,          // STEPS
-  NUM_KNOBS
+  KNOB_RATE,
+  KNOB_BIAS_LEFT,
+  KNOB_JITTER,
+  KNOB_SPREAD,
+  KNOB_BIAS_RIGHT,
+  KNOB_STEPS,
+  NUM_KNOBS,
+
+  // By what they control. The seven knobs are, from left to right on the
+  // panel, the seven outputs from left to right: the left half the gates, the
+  // right half the CVs.
+  KNOB_T1 = KNOB_BIAS_LEFT,
+  KNOB_T2 = KNOB_RATE,
+  KNOB_T3 = KNOB_JITTER,
+  KNOB_Y = KNOB_DEJA_VU,
+  KNOB_X1 = KNOB_STEPS,
+  KNOB_X2 = KNOB_SPREAD,
+  KNOB_X3 = KNOB_BIAS_RIGHT
 };
 
 enum LightColor { LIGHT_OFF, LIGHT_GREEN, LIGHT_ORANGE, LIGHT_RED };
@@ -55,7 +66,6 @@ const int kNumSettingsBytes = 7;
 struct AppSettings {
   uint8_t pair[kNumCvs];           // 0: none, 1..3: gate
   uint8_t pattern_length[kNumGates];
-  uint8_t speed[kNumCvs];
   uint8_t range[kNumCvs];
   bool stepped;                    // how the next take is recorded
   bool frozen;
@@ -85,7 +95,7 @@ enum Mode {
   MODE_PLAY,
   MODE_PAIR,            // button 3 is held
   MODE_PATTERN_LENGTH,  // button 4
-  MODE_SPEED,           // button 5
+  MODE_TEMPO,           // button 5
   MODE_RANGE,           // button 6
   MODE_SAVE             // buttons 3 and 4
 };
