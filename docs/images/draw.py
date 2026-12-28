@@ -51,7 +51,7 @@ def note(x,y,h,*l,sw=None):
     if sw: b.append(rc(x,y-13,14,14,sw,r=3))
     b.append(tx(x+(22 if sw else 0),y,h,16,w=700))
     for i,s in enumerate(l): b.append(tx(x,y+21+i*19,s,14,SEC))
-note(36,240,'1  REC','Hold: record while held,','up to 4 bars','Tap: arm, tap to close','Hold 1 + tap 2: undo take','or overdub','Hold 1 + tap centre:','clear the last channel')
+note(36,240,'1  REC','Hold: record while held,','up to 4 bars','Tap: arm, tap to close','Hold 1 + tap 2: undo take,','overdub or clear')
 note(36,440,'3  PAIRING','Hold + density knob:','choose the gate','Hold + CV knob: right =','connect, left = disconnect','Paired CV: steps on its hits')
 note(36,650,'5  TEMPO','Hold + LENGTH: tempo,','used without a clock','Tap: nothing')
 note(36,1025,'CLOCK','16ths, from Kairos OUT4')
@@ -59,7 +59,7 @@ note(36,1085,'t1  t2  t3','Three equal gate channels,','patterns of up to 32 ste
 note(1262,240,'2  OVERDUB','Hold + CV knob: write the','knob into its loop','The length stays','Tap: nothing')
 note(1262,440,'4  PATTERN LENGTH','Hold + density knob:','1 to 32 steps','Hold 3 + 4: save takes')
 note(1262,650,'6  RANGE','0-2V, 0-5V, ±5V','as printed','Hold + channel knob:','depth of that channel')
-note(1262,830,'CLEAR (centre)','Hold + CV knob: clear','that channel','Hold 1 s and let go: freeze','or unfreeze the gates','Light off = frozen')
+note(1262,830,'CLEAR (centre)','Hold + CV knob: clear','that channel','Nothing else','Light: start of the bar')
 note(1262,1025,'RESET','Right CLOCK jack,','from Kairos GATE OUT')
 save('1-panel',1560,1180,b)
 

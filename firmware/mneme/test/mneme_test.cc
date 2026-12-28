@@ -17,9 +17,11 @@ int gate_knob_for_test(int g) { return g == 0 ? KNOB_T1 : (g == 1 ? KNOB_T2 : KN
 int Bits(uint32_t x) { return __builtin_popcount(x); }
 uint32_t Hits(const Rig& r, int c) { return r.app.percussion().pattern().channel(c).hits; }
 
+// Keep the gate patterns and the CV variation from changing during a test.
+// The panel has no control for this.
 void Freeze(Rig* r) {
-  r->Hold(BUTTON_CENTER, 1.1f);
-  CHECK(r->app.settings().frozen);
+  r->app.set_evolve(false);
+  r->Run(1.14f);
 }
 
 void TestClock() {
@@ -502,11 +504,10 @@ void TestUndoAndClear() {
     CHECK(r.app.takes().take(kX1).valid() == (i == 1));   // undo, redo
     CHECK(r.app.recorder().state() == RECORDER_IDLE);
   }
-  r.Press(BUTTON_REC); r.Tap(BUTTON_CENTER); r.Release(BUTTON_REC);
+  r.Press(BUTTON_CENTER); r.Turn(KNOB_X1, 0.5f, 0.2f); r.Release(BUTTON_CENTER);
   CHECK(!r.app.takes().take(kX1).valid());
   r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
   CHECK(r.app.takes().take(kX1).valid());
-  CHECK(r.app.settings().frozen);
 }
 
 void Densities(Rig* r, float a, float b, float c) {
@@ -691,33 +692,38 @@ void TestInterplay() {
   CHECK(straight > 0.2 * all && syncopated > 0.2 * all);
 }
 
+// On its own the centre button does nothing, tapped or held: the gates go on
+// changing by themselves.
 void TestCenterButton() {
-  Rig r;
-  Densities(&r, 0.3f, 0.3f, 0.3f);
-  Freeze(&r);
-  CHECK(!r.Lit(BUTTON_CENTER));
-  uint32_t h[3] = { Hits(r, 0), Hits(r, 1), Hits(r, 2) };
-  r.bpm = 280;
-  r.Run(60.0f);
-  for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
-  // A tap does nothing.
-  r.NextBar();
-  r.Run(0.1f);
-  r.Tap(BUTTON_CENTER);
-  r.Run(10.0f);
-  for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
-  CHECK(r.app.settings().frozen);
-  // Unfreeze: only when the button is let go.
-  r.Press(BUTTON_CENTER);
-  r.Run(0.9f);
-  CHECK(!r.Lit(BUTTON_CENTER));
-  r.Run(0.3f);
-  CHECK(r.Lit(BUTTON_CENTER) && r.app.settings().frozen);
-  r.Release(BUTTON_CENTER);
-  CHECK(!r.app.settings().frozen);
-  r.Run(60.0f);
-  CHECK(Hits(r, 0) != h[0] || Hits(r, 1) != h[1] || Hits(r, 2) != h[2]);
-  for (int i = 0; i < 3; ++i) CHECK(abs(Bits(Hits(r, i)) - Bits(h[i])) <= 1);
+  for (int held = 0; held < 2; ++held) {
+    Rig r, same;
+    Densities(&r, 0.3f, 0.3f, 0.3f);
+    Densities(&same, 0.3f, 0.3f, 0.3f);
+    r.bpm = same.bpm = 280;
+    AppSettings settings = r.app.settings();
+    r.NextBar(); same.NextBar();
+    if (held) {
+      r.Press(BUTTON_CENTER);
+      CHECK(r.app.light(BUTTON_CENTER).level == 16);
+      r.Run(3.0f);
+      CHECK(r.app.light(BUTTON_CENTER).level == 16);
+      r.Release(BUTTON_CENTER);
+      same.Run(3.04f);
+    } else {
+      r.Tap(BUTTON_CENTER);
+      same.Run(0.09f);
+    }
+    CHECK(!memcmp(&settings, &r.app.settings(), sizeof(settings)));
+    uint32_t h[3] = { Hits(r, 0), Hits(r, 1), Hits(r, 2) };
+    int changes = 0;
+    for (int i = 0; i < 60; ++i) {
+      r.Run(1.0f); same.Run(1.0f);
+      for (int g = 0; g < 3; ++g) CHECK(Hits(r, g) == Hits(same, g));
+      changes += Hits(r, 0) != h[0] || Hits(r, 1) != h[1] || Hits(r, 2) != h[2];
+    }
+    CHECK(changes > 30);
+    for (int g = 0; g < 3; ++g) CHECK(abs(Bits(Hits(r, g)) - Bits(h[g])) <= 1);
+  }
 }
 
 // The centre button, held: a CV knob that is turned clears its channel.
@@ -736,9 +742,7 @@ void TestClear() {
   CHECK(Hits(r, 0) != hits);
   r.Turn(KNOB_X1, 0.5f, 0.2f);
   CHECK(!r.app.takes().take(kX1).valid() && r.app.takes().take(kX2).valid());
-  r.Run(1.5f);                                  // long enough to freeze, but it does not
   r.Release(BUTTON_CENTER);
-  CHECK(!r.app.settings().frozen);
   r.Run(0.5f);
   NEAR(r.Volt(kX1), 2.5, 0.05);                 // the channel follows its knob
   r.Run(1.0f);
@@ -756,7 +760,6 @@ void TestClear() {
   r.Turn(KNOB_X2, 0.6f, 0.1f);
   CHECK(!r.app.takes().take(kX2).valid());
   r.Release(BUTTON_CENTER);
-  CHECK(!r.app.settings().frozen);
 
   // Not while button 2 is held to overdub, and not in a mode of another button.
   r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
@@ -770,11 +773,16 @@ void TestClear() {
   r.Release(BUTTON_CENTER); r.Release(BUTTON_6);
   CHECK(r.app.takes().take(kX2).valid());
 
-  // Holding button 1 and tapping the centre button still clears the channel
-  // that was turned last.
+  // Button 1 with the centre button clears nothing.
   r.Turn(KNOB_X2, 0.4f, 0.2f);
+  r.Run(1.0f);
   r.Press(BUTTON_REC); r.Tap(BUTTON_CENTER); r.Release(BUTTON_REC);
-  CHECK(!r.app.takes().take(kX2).valid());
+  CHECK(r.app.takes().take(kX2).valid());
+  // The short press of button 1 armed a recording, as always: tap to cancel.
+  CHECK(r.app.recorder().state() == RECORDER_ARMED);
+  r.Tap(BUTTON_REC);
+  CHECK(r.app.recorder().state() == RECORDER_IDLE);
+  CHECK(r.app.takes().take(kX2).valid());
 }
 
 void TestGates() {
@@ -899,9 +907,13 @@ void TestSettingsRoundTrip() {
     memset(&a, 0, sizeof(a)); memset(&b, 0, sizeof(b));
     for (int i = 0; i < 4; ++i) { a.pair[i] = rng.Below(4); a.range[i] = rng.Below(3); }
     for (int i = 0; i < 3; ++i) a.pattern_length[i] = 1 + rng.Below(32);
-    a.frozen = rng.Below(2); a.tempo = rng.Below(64);
+    a.tempo = rng.Below(64);
     uint8_t bytes[kNumSettingsBytes];
     a.Pack(bytes);
+    CHECK(b.Unpack(bytes) && !memcmp(&a, &b, sizeof(a)));
+    // Settings of older versions: the speed, stepped and frozen bits are gone.
+    bytes[4] = 0xff; bytes[6] |= 0xc0;
+    memset(&b, 0, sizeof(b));
     CHECK(b.Unpack(bytes) && !memcmp(&a, &b, sizeof(a)));
   }
   uint8_t zero[kNumSettingsBytes] = { 0 };

@@ -24,7 +24,6 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 - A channel without a take simply follows its knob.
 - **Undo the last take or overdub:** hold button 1 and tap button 2. The same again brings it back.
 - **Clear a take:** hold the centre button and turn the knob of the channel. The take is gone as soon as the knob moves, and the channel follows its knob again. The centre light flickers. You can clear more channels while you hold. Undo brings the last one back.
-- Holding button 1 and tapping the centre button also still clears the channel you turned last.
 
 ## Playing without recording
 - Turn a CV knob without REC and the output follows it. About half a second after you stop, it glides back to the take.
@@ -102,11 +101,10 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 - **Independent:** no link.
 - It always wanders by itself through all three, and which pair is linked keeps changing too.
 
-### Evolving, and the centre button
+### Evolving
 - A new groove, pair and interplay is chosen automatically every 8 bars and morphs in.
-- **Hold the centre button for a second and let go** to freeze the gates and the CV variation, and the same again to unfreeze. The light is off while frozen. The density knobs keep working.
-- Nothing freezes if you turned a CV knob while holding: that clears a take instead.
-- Tapping the centre button does nothing. There is no button for a new groove; turn a density down and up for a new pattern.
+- There is no control for this: no button for a new groove, and none to freeze the gates. Turn a density down and up for a new pattern.
+- **The centre button** only clears CV takes: hold it and turn a CV knob. Its light shows the start of each bar, is on while you hold the button, and flickers when a take is cleared.
 
 ## Everything else
 - **LENGTH** plays only the first 1 to 16 beats of each CV take, a quarter of a bar to 4 bars. Fully right plays whole takes.
@@ -117,8 +115,8 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 - **Clock:** Kairos OUT4 (16ths) into the left CLOCK, Kairos GATE OUT into the right CLOCK as reset. Without a clock it falls back to an internal tempo: hold button 5 and turn LENGTH. Button 5 does nothing else.
 - **Lights:** buttons 1 and 2 and the centre light are green only, so recording can't show red.
 - **Buttons 3 and 4** do nothing when tapped.
-- **Settings are saved by themselves:** pairings, pattern lengths, ranges, tempo and freeze.
-- **Takes are saved on request:** hold 3 + 4 for a second. The outputs freeze for a second or two, and all lights flash.
+- **Settings are saved by themselves:** pairings, pattern lengths, ranges and tempo.
+- **Takes are saved on request:** hold 3 + 4 for a second. The outputs stand still for a second or two, and all lights flash.
 - **Firmware update:** holding button 1 while switching on starts the updater, as on the original.
 
 ## Status and tests
@@ -161,7 +159,7 @@ These files start with 10 seconds of steady tone, so there is time to set the le
 
 ## Decided
 - Button 1 records a take and sets its length. Button 2 overdubs: it writes into the take and leaves the length alone.
-- The centre button clears CV channels and freezes. It no longer asks for a new groove.
+- The centre button only clears CV channels: hold it and turn the knob. No new-groove tap, no freeze, and no second way to clear with button 1.
 - No switch for smooth or stepped takes. A CV plays in steps when it is paired with a gate.
 - Groove and interplay are always automatic, without controls.
 - RATE, left BIAS and JITTER are the densities of t1, t2 and t3. SPREAD, right BIAS, STEPS and DEJA VU are X1, X2, X3 and Y. CV variation is fixed.

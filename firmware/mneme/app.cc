@@ -33,7 +33,6 @@ void AppSettings::Init() {
   for (int i = 0; i < kNumGates; ++i) {
     pattern_length[i] = kPatternSteps;
   }
-  frozen = false;
   tempo = 26;                        // 120 BPM
 }
 
@@ -51,7 +50,7 @@ void AppSettings::Pack(uint8_t* b) const {
   }
   b[2] = lengths & 0xff;
   b[3] = lengths >> 8;
-  b[6] = tempo | (frozen ? 0x80 : 0);   // 0x40 is not in use
+  b[6] = tempo;                      // 0x40 and 0x80 are not in use
 }
 
 bool AppSettings::Unpack(const uint8_t* b) {
@@ -67,7 +66,6 @@ bool AppSettings::Unpack(const uint8_t* b) {
     pattern_length[i] = ((lengths >> (5 * i)) & 31) + 1;
   }
   tempo = b[6] & 0x3f;
-  frozen = b[6] & 0x80;
   return true;
 }
 
@@ -92,7 +90,6 @@ void App::Init(uint32_t seed, float* cv_scale, float* cv_offset) {
     SetLight(i, LIGHT_OFF, 0);
   }
   window_ = kMaxBeats;
-  touched_ = 0;
   mode_ = MODE_PLAY;
   mode_button_ = 0;
   mode_used_ = false;
@@ -104,6 +101,7 @@ void App::Init(uint32_t seed, float* cv_scale, float* cv_offset) {
   save_timer_ = 0;
   settings_request_ = save_request_ = false;
   flash_ = 0;
+  evolve_ = true;
   clear_armed_ = false;
   cleared_ = 0;
   settings_.Init();
@@ -120,7 +118,6 @@ void App::ApplySettings(const AppSettings& settings) {
       percussion_.SetLength(i, settings_.pattern_length[i]);
     }
   }
-  percussion_.set_frozen(settings_.frozen);
   transport_.set_tempo(40.0f + settings_.tempo * 200.0f / 65.0f);
 }
 
@@ -183,13 +180,9 @@ void App::OnPress(int button) {
     // Combinations with REC.
     if (overdub_.armed()) {
       // Not while button 2 is held to overdub.
-    } else if (button == BUTTON_2 || button == BUTTON_CENTER) {
+    } else if (button == BUTTON_2) {
       recorder_.Cancel();
-      if (button == BUTTON_2) {
-        takes_.Undo();
-      } else {
-        takes_.Clear(touched_);
-      }
+      takes_.Undo();
       consumed_[BUTTON_REC] = true;
     }
     consumed_[button] = true;
@@ -265,14 +258,6 @@ void App::OnRelease(int button, int held) {
   } else if (button == BUTTON_2) {
     EndOverdub();
   } else if (button == BUTTON_CENTER) {
-    // Held for a while without clearing anything: freeze or unfreeze. Not
-    // before it is let go, because a clear can take longer than that.
-    if (clear_armed_ && !consumed_[button] && mode_ == MODE_PLAY &&
-        held >= kHoldTime) {
-      settings_.frozen = !settings_.frozen;
-      ApplySettings(settings_);
-      Changed();
-    }
     clear_armed_ = false;
   } else if (mode_ == MODE_SAVE) {
     if (!pressed_[BUTTON_3] && !pressed_[BUTTON_4]) {
@@ -448,15 +433,13 @@ void App::UpdateLights() {
     SetLight(BUTTON_2, LIGHT_GREEN, (time_ / 100) & 1 ? 16 : 0);
   }
 
-  // The centre light: off while frozen. Held long enough to freeze or
-  // unfreeze, it shows what letting go will give.
-  bool toggle = clear_armed_ && pressed_[BUTTON_CENTER] &&
-      !consumed_[BUTTON_CENTER] && held_[BUTTON_CENTER] >= kHoldTime;
+  // The centre light: the start of the bar. Held to clear, it is on, and it
+  // flickers when a channel has been cleared.
   if (cleared_) {
     SetLight(BUTTON_CENTER, LIGHT_GREEN, (cleared_ / 50) & 1 ? 0 : 16);
-  } else if (toggle) {
-    SetLight(BUTTON_CENTER, LIGHT_GREEN, settings_.frozen ? 16 : 0);
-  } else if (!settings_.frozen) {
+  } else if (clear_armed_) {
+    SetLight(BUTTON_CENTER, LIGHT_GREEN, 16);
+  } else {
     SetLight(BUTTON_CENTER, LIGHT_GREEN,
              bar < 0.25f ? static_cast<int>((1.0f - bar * 4.0f) * 16.0f) : 0);
   }
@@ -488,18 +471,16 @@ void App::Process(const AppInput& in, AppOutput* out) {
 
   takes_.CopyStep();
 
-  bool evolving = transport_.running() && !settings_.frozen;
+  bool evolving = transport_.running() && evolve_;
   for (int i = 0; i < kNumCvs; ++i) {
     bool started = false;
     if (mode_ == MODE_PLAY && !startup_) {
       started = tracker_[i].Process(reader_[cv_knob[i]].unscaled_pot());
     }
     if (started) {
-      touched_ = i;
       if (clear_armed_ && pressed_[BUTTON_CENTER] && !pressed_[BUTTON_REC] &&
           !overdub_.armed()) {
         // The centre button is held: clear the channel.
-        consumed_[BUTTON_CENTER] = true;
         if (takes_.take(i).valid()) {
           recorder_.Cancel();
           takes_.Clear(i);

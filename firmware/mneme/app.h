@@ -66,7 +66,6 @@ struct AppSettings {
   uint8_t pair[kNumCvs];           // 0: none, 1..3: gate
   uint8_t pattern_length[kNumGates];
   uint8_t range[kNumCvs];
-  bool frozen;
   uint8_t tempo;                   // 0..63
 
   void Init();
@@ -124,6 +123,12 @@ class App {
   inline const CvChannel& cv(int i) const { return cv_[i]; }
   inline Mode mode() const { return mode_; }
 
+  // For tests: stop the gate patterns and the CV variation from changing.
+  void set_evolve(bool evolve) {
+    evolve_ = evolve;
+    percussion_.set_frozen(!evolve);
+  }
+
  private:
   void ReadKnobs(const uint16_t* adc);
   void Tick(const bool* buttons);        // 1 kHz
@@ -160,7 +165,6 @@ class App {
   float knob_[NUM_KNOBS];           // after soft takeover, 0..1
   float knob_cv_[NUM_KNOBS];        // -1..1
   int window_;
-  int touched_;                     // CV channel that was used last
 
   Mode mode_;
   int mode_button_;
@@ -181,6 +185,7 @@ class App {
   bool settings_request_;
   bool save_request_;
   int flash_;
+  bool evolve_;
   bool clear_armed_;                // the centre button is held to clear
   int cleared_;                     // ms left of the flash after a clear
   Light light_[NUM_BUTTONS];
