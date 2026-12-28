@@ -38,7 +38,7 @@ def btn(x,y,r,led,n,lit=False):
 X,Y=P(162,174); b+=[ci(X,Y,30,INK),tx(X,Y+6,'REC',15,'#fff','middle',700)]
 btn(736,174,30,None,'2')
 btn(68,381,22,(68,325),'3');btn(831,381,22,(831,325),'4');btn(262,587,22,(262,540),'5');btn(637,587,22,(637,540),'6')
-X,Y=P(449,662); b+=[ci(X,Y,28,'#e9e9e9'),tx(X,Y+6,'NEW',14,a='middle',w=700),ci(*P(449,712),7,'#0aac23')]
+X,Y=P(449,662); b+=[ci(X,Y,28,'#e9e9e9'),tx(X,Y+6,'CLR',14,a='middle',w=700),ci(*P(449,712),7,'#0aac23')]
 for x,n,k in [(93,'CLOCK',None),(212,'RATE','G'),(331,'JITTER','G'),(449,'DEJA VU','Y'),(568,'STEPS','X3'),(687,'SPREAD','X1'),(805,'RESET',None)]:
     X,Y=P(x,950); b+=[ci(X,Y,28,'#fff',C.get(k,INK),5 if k else 1.5),ci(X,Y,12,'#777'),tx(X,Y-38,n,13,SEC,'middle')]
 for x,k in [(93,'G'),(805,'X2')]:
@@ -59,7 +59,7 @@ note(36,1085,'t1  t2  t3','Three equal gate channels,','patterns of up to 32 ste
 note(1262,240,'2  OVERDUB','Hold + CV knob: write the','knob into its loop','The length stays','Tap: nothing')
 note(1262,440,'4  PATTERN LENGTH','Hold + density knob:','1 to 32 steps','Hold 3 + 4: save takes')
 note(1262,650,'6  RANGE','0-2V, 0-5V, ±5V','as printed','Hold + channel knob:','depth of that channel')
-note(1262,830,'NEW (centre)','Tap: new groove on the','next bar','Hold 1 s: freeze or unfreeze','Light off = frozen')
+note(1262,830,'CLEAR (centre)','Hold + CV knob: clear','that channel','Hold 1 s and let go: freeze','or unfreeze the gates','Light off = frozen')
 note(1262,1025,'RESET','Right CLOCK jack,','from Kairos GATE OUT')
 save('1-panel',1560,1180,b)
 

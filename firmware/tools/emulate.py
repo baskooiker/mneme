@@ -340,6 +340,8 @@ def takes():
 def stress():
     """Everything that costs time, on top of each other."""
     m = new_module(t1=1.0, t2=0.5, t3=0.5, Y=0.5, X1=0.5, X2=0.5, X3=0.5)
+    m.step_samples = 150               # a new scene, every 8 bars, each 0.6 s
+    begin = m.sample
     m.press("4")
     for knob in ("t1", "t2", "t3"):
         m.turn(knob, 0.9, 0.05)
@@ -353,6 +355,9 @@ def stress():
         for knob in ("Y", "X1", "X2", "X3", "t1", "t2", "t3"):
             m.turn(knob, 0.9 if i % 2 else 0.1, 0.03)
         m.press()
+    m.run(0.3)
+    check(f"{(m.sample - begin) // (128 * m.step_samples)} new scenes came by",
+          m.sample - begin >= 2 * 128 * m.step_samples)
     report(m)
 
 
@@ -427,6 +432,18 @@ def overdub():
           and inside > 0.5 and outside < 0.15)
     quiet = max(abs(h[i] - h[i - 1]) for i in range(begin, end + 9000))
     check(f"no jump while overdubbing or after (largest step {quiet:.2f} V)", quiet < 0.1)
+
+    # The centre button, held, with the knob of the channel: the take is gone.
+    m.press("centre")
+    m.turn("X1", 0.7, 0.05)
+    m.press()
+    m.run(0.1)
+    cleared = m.sample
+    m.run(0.65)                        # more than once around what was the loop
+    after = h[cleared:m.sample]
+    check(f"cleared with the centre button: X1 stays at its knob, "
+          f"{min(after):.2f} to {max(after):.2f} V", abs(min(after) - 3.5) < 0.1
+          and abs(max(after) - 3.5) < 0.1)
     report(m)
 
 

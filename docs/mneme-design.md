@@ -23,7 +23,8 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 - **If a take repeats too soon,** check LENGTH. It has to be fully right to play whole takes.
 - A channel without a take simply follows its knob.
 - **Undo the last take or overdub:** hold button 1 and tap button 2. The same again brings it back.
-- **Clear a take:** hold button 1 and tap the centre button. This clears the channel you turned last, which then follows its knob again. Undo brings it back.
+- **Clear a take:** hold the centre button and turn the knob of the channel. The take is gone as soon as the knob moves, and the channel follows its knob again. The centre light flickers. You can clear more channels while you hold. Undo brings the last one back.
+- Holding button 1 and tapping the centre button also still clears the channel you turned last.
 
 ## Playing without recording
 - Turn a CV knob without REC and the output follows it. About half a second after you stop, it glides back to the take.
@@ -103,8 +104,9 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 
 ### Evolving, and the centre button
 - A new groove, pair and interplay is chosen automatically every 8 bars and morphs in.
-- **Tap the centre button** for a new one on the next bar.
-- **Hold it for a second** to freeze the gates and the CV variation, and again to let go. The light is off while frozen. The density knobs keep working.
+- **Hold the centre button for a second and let go** to freeze the gates and the CV variation, and the same again to unfreeze. The light is off while frozen. The density knobs keep working.
+- Nothing freezes if you turned a CV knob while holding: that clears a take instead.
+- Tapping the centre button does nothing. There is no button for a new groove; turn a density down and up for a new pattern.
 
 ## Everything else
 - **LENGTH** plays only the first 1 to 16 beats of each CV take, a quarter of a bar to 4 bars. Fully right plays whole takes.
@@ -122,10 +124,10 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 ## Status and tests
 The firmware builds with GCC 4.8.3, the compiler of the original. It was first installed on the module on 24 December 2026. The checks below run on this PC, not on the module:
 
-- **All features on a simulated panel:** 23 tests with noisy knobs and an external clock, including random button mashing.
+- **All features on a simulated panel:** 24 tests with noisy knobs and an external clock, including random button mashing.
 - **Sync:** takes that start and end anywhere in the bar play back at the same place in the bar, within 0.11 V of what was played, also after the tempo of the clock has changed.
-- **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises. An 8 beat take repeats every 8 beats, at two clock rates. After an overdub it still does, and only the part that was written has changed.
-- **Processor load:** the busiest block took 10,000 instructions. About 17,500 fit, estimated at 1.5 clock cycles each.
+- **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises. An 8 beat take repeats every 8 beats, at two clock rates. After an overdub it still does, and only the part that was written has changed. A cleared channel stays at its knob.
+- **Processor load:** the busiest block, a new scene while knobs are turned, took 12,000 instructions. About 17,500 fit, estimated at 1.5 clock cycles each.
 - **The update audio:** the input stage and decoder of the original updater turn all four `.wav` files back into exactly the right firmware. With the long tone this still works when the level ramps, jumps or clips during the tone, as long as it is steady before the data starts.
 
 | Gates, 8 hits per channel in two bars | Firmware |
@@ -159,6 +161,7 @@ These files start with 10 seconds of steady tone, so there is time to set the le
 
 ## Decided
 - Button 1 records a take and sets its length. Button 2 overdubs: it writes into the take and leaves the length alone.
+- The centre button clears CV channels and freezes. It no longer asks for a new groove.
 - No switch for smooth or stepped takes. A CV plays in steps when it is paired with a gate.
 - Groove and interplay are always automatic, without controls.
 - RATE, left BIAS and JITTER are the densities of t1, t2 and t3. SPREAD, right BIAS, STEPS and DEJA VU are X1, X2, X3 and Y. CV variation is fixed.

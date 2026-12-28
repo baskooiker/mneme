@@ -104,6 +104,8 @@ void App::Init(uint32_t seed, float* cv_scale, float* cv_offset) {
   save_timer_ = 0;
   settings_request_ = save_request_ = false;
   flash_ = 0;
+  clear_armed_ = false;
+  cleared_ = 0;
   settings_.Init();
   ApplySettings(settings_);
 }
@@ -211,6 +213,17 @@ void App::OnPress(int button) {
       }
       break;
 
+    case BUTTON_CENTER:
+      // Held, a CV knob that is turned clears its channel. Every movement
+      // from here on counts, also of a knob that was moving already.
+      if (mode_ == MODE_PLAY) {
+        clear_armed_ = true;
+        for (int i = 0; i < kNumCvs; ++i) {
+          tracker_[i].Init(reader_[cv_knob[i]].unscaled_pot());
+        }
+      }
+      break;
+
     case BUTTON_2:
       // Overdub while it is held.
       if (mode_ == MODE_PLAY && recorder_.state() == RECORDER_IDLE) {
@@ -252,9 +265,15 @@ void App::OnRelease(int button, int held) {
   } else if (button == BUTTON_2) {
     EndOverdub();
   } else if (button == BUTTON_CENTER) {
-    if (!consumed_[button] && mode_ == MODE_PLAY) {
-      percussion_.RequestScene();
+    // Held for a while without clearing anything: freeze or unfreeze. Not
+    // before it is let go, because a clear can take longer than that.
+    if (clear_armed_ && !consumed_[button] && mode_ == MODE_PLAY &&
+        held >= kHoldTime) {
+      settings_.frozen = !settings_.frozen;
+      ApplySettings(settings_);
+      Changed();
     }
+    clear_armed_ = false;
   } else if (mode_ == MODE_SAVE) {
     if (!pressed_[BUTTON_3] && !pressed_[BUTTON_4]) {
       LeaveMode();
@@ -355,14 +374,6 @@ void App::Tick(const bool* buttons) {
     }
   }
 
-  if (pressed_[BUTTON_CENTER] && !consumed_[BUTTON_CENTER] &&
-      held_[BUTTON_CENTER] >= kHoldTime && mode_ == MODE_PLAY) {
-    consumed_[BUTTON_CENTER] = true;
-    settings_.frozen = !settings_.frozen;
-    ApplySettings(settings_);
-    Changed();
-  }
-
   if (mode_ == MODE_SAVE) {
     if (pressed_[BUTTON_3] && pressed_[BUTTON_4] && ++mode_time_ == kHoldTime) {
       save_request_ = true;
@@ -386,6 +397,9 @@ void App::Tick(const bool* buttons) {
   }
   if (flash_) {
     --flash_;
+  }
+  if (cleared_) {
+    --cleared_;
   }
   UpdateLights();
 }
@@ -434,7 +448,15 @@ void App::UpdateLights() {
     SetLight(BUTTON_2, LIGHT_GREEN, (time_ / 100) & 1 ? 16 : 0);
   }
 
-  if (!settings_.frozen) {
+  // The centre light: off while frozen. Held long enough to freeze or
+  // unfreeze, it shows what letting go will give.
+  bool toggle = clear_armed_ && pressed_[BUTTON_CENTER] &&
+      !consumed_[BUTTON_CENTER] && held_[BUTTON_CENTER] >= kHoldTime;
+  if (cleared_) {
+    SetLight(BUTTON_CENTER, LIGHT_GREEN, (cleared_ / 50) & 1 ? 0 : 16);
+  } else if (toggle) {
+    SetLight(BUTTON_CENTER, LIGHT_GREEN, settings_.frozen ? 16 : 0);
+  } else if (!settings_.frozen) {
     SetLight(BUTTON_CENTER, LIGHT_GREEN,
              bar < 0.25f ? static_cast<int>((1.0f - bar * 4.0f) * 16.0f) : 0);
   }
@@ -474,7 +496,16 @@ void App::Process(const AppInput& in, AppOutput* out) {
     }
     if (started) {
       touched_ = i;
-      if (recorder_.state() == RECORDER_ARMED && transport_.running()) {
+      if (clear_armed_ && pressed_[BUTTON_CENTER] && !pressed_[BUTTON_REC] &&
+          !overdub_.armed()) {
+        // The centre button is held: clear the channel.
+        consumed_[BUTTON_CENTER] = true;
+        if (takes_.take(i).valid()) {
+          recorder_.Cancel();
+          takes_.Clear(i);
+          cleared_ = kClearFlash;
+        }
+      } else if (recorder_.state() == RECORDER_ARMED && transport_.running()) {
         recorder_.Begin(
             i, tracker_[i].rest(), transport_.step(), transport_.phase());
       } else if (overdub_.armed() && transport_.running()) {

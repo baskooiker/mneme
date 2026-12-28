@@ -144,6 +144,7 @@ class App {
   static const int kStartupTime = 500;
   static const int kTapTime = 400;
   static const int kHoldTime = 1000;
+  static const int kClearFlash = 300;
 
   AppSettings settings_;
   Rng rng_;
@@ -180,6 +181,8 @@ class App {
   bool settings_request_;
   bool save_request_;
   int flash_;
+  bool clear_armed_;                // the centre button is held to clear
+  int cleared_;                     // ms left of the flash after a clear
   Light light_[NUM_BUTTONS];
 };
 

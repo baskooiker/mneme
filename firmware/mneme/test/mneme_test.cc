@@ -700,18 +700,81 @@ void TestCenterButton() {
   r.bpm = 280;
   r.Run(60.0f);
   for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
+  // A tap does nothing.
   r.NextBar();
   r.Run(0.1f);
-  r.Tap(BUTTON_CENTER);                         // new groove, on the next bar
-  uint32_t bar = r.app.transport().step() / 16;
-  while (r.app.transport().step() / 16 == bar) {
-    for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
-    r.Block();
-  }
+  r.Tap(BUTTON_CENTER);
+  r.Run(10.0f);
+  for (int i = 0; i < 3; ++i) CHECK(Hits(r, i) == h[i]);
+  CHECK(r.app.settings().frozen);
+  // Unfreeze: only when the button is let go.
+  r.Press(BUTTON_CENTER);
+  r.Run(0.9f);
+  CHECK(!r.Lit(BUTTON_CENTER));
+  r.Run(0.3f);
+  CHECK(r.Lit(BUTTON_CENTER) && r.app.settings().frozen);
+  r.Release(BUTTON_CENTER);
+  CHECK(!r.app.settings().frozen);
+  r.Run(60.0f);
   CHECK(Hits(r, 0) != h[0] || Hits(r, 1) != h[1] || Hits(r, 2) != h[2]);
   for (int i = 0; i < 3; ++i) CHECK(abs(Bits(Hits(r, i)) - Bits(h[i])) <= 1);
-  r.Hold(BUTTON_CENTER, 1.1f);
+}
+
+// The centre button, held: a CV knob that is turned clears its channel.
+void TestClear() {
+  Rig r;
+  Densities(&r, 0.3f, 0.3f, 0.3f);
+  RecordGesture(&r, KNOB_X1);
+  RecordGesture(&r, KNOB_X2);
+  CHECK(r.app.takes().take(kX1).valid() && r.app.takes().take(kX2).valid());
+  uint32_t hits = Hits(r, 0);
+
+  r.Press(BUTTON_CENTER);
+  r.Turn(KNOB_T1, 0.6f, 0.2f);                  // a density knob clears nothing
+  r.Turn(KNOB_Y, 0.4f, 0.2f);                   // and neither does a channel without a take
+  CHECK(r.app.takes().take(kX1).valid() && r.app.takes().take(kX2).valid());
+  CHECK(Hits(r, 0) != hits);
+  r.Turn(KNOB_X1, 0.5f, 0.2f);
+  CHECK(!r.app.takes().take(kX1).valid() && r.app.takes().take(kX2).valid());
+  r.Run(1.5f);                                  // long enough to freeze, but it does not
+  r.Release(BUTTON_CENTER);
   CHECK(!r.app.settings().frozen);
+  r.Run(0.5f);
+  NEAR(r.Volt(kX1), 2.5, 0.05);                 // the channel follows its knob
+  r.Run(1.0f);
+  NEAR(r.Volt(kX1), 2.5, 0.05);
+
+  // Undo brings the take back.
+  r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
+  CHECK(r.app.takes().take(kX1).valid());
+
+  // Two channels in one hold, the first with a knob that was moving already.
+  r.Turn(KNOB_X1, 0.7f, 0.1f);
+  r.Press(BUTTON_CENTER);
+  r.Turn(KNOB_X1, 0.9f, 0.1f);
+  CHECK(!r.app.takes().take(kX1).valid());
+  r.Turn(KNOB_X2, 0.6f, 0.1f);
+  CHECK(!r.app.takes().take(kX2).valid());
+  r.Release(BUTTON_CENTER);
+  CHECK(!r.app.settings().frozen);
+
+  // Not while button 2 is held to overdub, and not in a mode of another button.
+  r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
+  CHECK(r.app.takes().take(kX2).valid());
+  r.Press(BUTTON_2); r.Press(BUTTON_CENTER);
+  r.Turn(KNOB_X2, 0.3f, 0.2f);
+  r.Release(BUTTON_CENTER); r.Release(BUTTON_2);
+  CHECK(r.app.takes().take(kX2).valid());
+  r.Press(BUTTON_6); r.Press(BUTTON_CENTER);
+  r.Turn(KNOB_X2, 0.5f, 0.2f);
+  r.Release(BUTTON_CENTER); r.Release(BUTTON_6);
+  CHECK(r.app.takes().take(kX2).valid());
+
+  // Holding button 1 and tapping the centre button still clears the channel
+  // that was turned last.
+  r.Turn(KNOB_X2, 0.4f, 0.2f);
+  r.Press(BUTTON_REC); r.Tap(BUTTON_CENTER); r.Release(BUTTON_REC);
+  CHECK(!r.app.takes().take(kX2).valid());
 }
 
 void TestGates() {
@@ -877,7 +940,7 @@ struct NamedTest { const char* name; void (*run)(); };
 static const NamedTest tests[] = {
   T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(FourBarsAndTwoBars), T(TakeLength), T(InSync), T(LettingGo), T(HandsFree),
   T(Overdub), T(LivePlay), T(UndoAndClear), T(Pairing), T(Density),
-  T(DensityGivesNewPatterns), T(Interplay), T(CenterButton), T(Gates),
+  T(DensityGivesNewPatterns), T(Interplay), T(CenterButton), T(Clear), T(Gates),
   T(Variation), T(HoldModes), T(Window), T(SettingsRoundTrip), T(Fuzz)
 };
 

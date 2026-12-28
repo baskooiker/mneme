@@ -131,9 +131,6 @@ class Percussion {
     return pattern_.channel(channel).length;
   }
 
-  // Prepare a new scene, which starts at the next bar.
-  void RequestScene();
-
   inline void set_frozen(bool frozen) { frozen_ = frozen; }
   inline bool frozen() const { return frozen_; }
   inline const Pattern& pattern() const { return pattern_; }
@@ -144,9 +141,6 @@ class Percussion {
 
   Rng* rng_;
   Pattern pattern_;
-  Pattern next_;                   // being prepared after RequestScene()
-  bool preparing_;
-  bool ready_;
   bool frozen_;
   int target_[kNumGates];
   int worker_;                     // channel whose density is updated next

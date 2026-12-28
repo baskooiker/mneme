@@ -262,8 +262,7 @@ void Percussion::Init(Rng* rng) {
   pattern_.Init(rng);
   pattern_.NextScene();
   pattern_.Restart();
-  next_ = pattern_;
-  preparing_ = ready_ = frozen_ = false;
+  frozen_ = false;
   worker_ = 0;
   evolve_ = 0;
   bars_ = 0;
@@ -300,51 +299,24 @@ void Percussion::UpdateControls(const float* density) {
     return;
   }
   // Every fourth block is for the slow work.
-  if (preparing_) {
-    bool busy = false;
-    // The lead of a pair first, because the other channel listens to it.
-    int lead = next_.lead();
-    for (int c = 0; c < kNumGates && !busy; ++c) {
-      int channel = (lead + c) % kNumGates;
-      busy = next_.Approach(channel, target_[channel]);
-    }
-    if (!busy) {
-      preparing_ = false;
-      ready_ = true;
-    }
-  } else if (evolve_) {
+  if (evolve_) {
     --evolve_;
     pattern_.Evolve(evolve_);
   }
 }
 
-void Percussion::RequestScene() {
-  next_ = pattern_;
-  next_.NextScene();
-  next_.Restart();
-  preparing_ = true;
-  ready_ = false;
-}
-
 void Percussion::SetLength(int channel, int length) {
   pattern_.SetLength(channel, length);
-  next_.SetLength(channel, length);
 }
 
 void Percussion::Step(uint32_t step) {
-  if (step % kStepsPerBar == 0) {
-    if (ready_) {
-      pattern_ = next_;
-      ready_ = false;
+  if (step % kStepsPerBar == 0 && !frozen_) {
+    if (++bars_ >= kBarsPerScene) {
       bars_ = 0;
-    } else if (!frozen_) {
-      if (++bars_ >= kBarsPerScene) {
-        bars_ = 0;
-        pattern_.NextScene();
-      }
-      pattern_.Glide();
-      evolve_ = kNumGates;
+      pattern_.NextScene();
     }
+    pattern_.Glide();
+    evolve_ = kNumGates;
   }
   triggers_ = 0;
   for (int i = 0; i < kNumGates; ++i) {
