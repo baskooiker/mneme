@@ -31,7 +31,7 @@ LIGHTS = {"1": (GPIOB, 10), "3": (GPIOB, 12), "5": (GPIOC, 6), "2": (GPIOB, 9),
 GATES = {"t1": (GPIOC, 11), "t2": (GPIOA, 11), "t3": (GPIOA, 12)}
 # By what they control: DEJA VU, LENGTH, RATE, left BIAS, JITTER, SPREAD, right
 # BIAS and STEPS, in the order of the converter
-KNOBS = {"Y": 0, "length": 1, "t2": 2, "t1": 3, "t3": 4, "X2": 5, "X3": 6, "X1": 7}
+KNOBS = {"Y": 0, "length": 1, "t1": 2, "t2": 3, "t3": 4, "X1": 5, "X2": 6, "X3": 7}
 
 
 def symbols(elf):
@@ -386,6 +386,50 @@ def tempo_change():
     tempo(True)
 
 
+def overdub():
+    """Button 2 writes the knob into a take that plays; its length stays."""
+    m = new_module(X1=0.1)
+    m.step_samples = 600
+    loop = 32 * m.step_samples
+    m.run(0.1)
+    m.press("1")
+    m.turn("X1", 0.9, 0.29)            # 8 beats: up to 4.5 V and down to 0.5 V
+    m.turn("X1", 0.1, 0.29)
+    m.press()
+    m.run(0.45)
+    begin = m.sample
+    m.press("2")
+    m.turn("X1", 0.5, 0.05)            # 2.5 V
+    m.run(0.02)
+    lit = "2" in m.lit()
+    m.run(0.08)
+    let_go = m.sample - begin      # the button is let go here
+    m.press()
+    end = m.sample
+    m.run(1.3)
+    h = m.history["X1"]
+    check("the light of button 2 is on while a knob is written", lit and "2" not in m.lit())
+    again = max(abs(h[i] - h[i + loop]) for i in range(end + 600, end + 600 + loop))
+    check(f"after the overdub the take still repeats every {loop} samples "
+          f"(largest difference {again:.2f} V)", again < 0.1)
+    inside, outside, level = 0.0, 0.0, []
+    for s in range(end + loop, end + 2 * loop):
+        where = (s - begin) % loop     # place in the loop, from the press on
+        old = h[begin - loop + where]
+        if 4200 < where < let_go - 160:
+            inside = max(inside, abs(h[s] - old))
+            level.append(h[s])
+        elif end - begin + 1600 < where < loop - 640:
+            outside = max(outside, abs(h[s] - old))
+    check(f"the part that was overdubbed is {min(level):.2f} to {max(level):.2f} V "
+          f"(up to {inside:.2f} V from what it was); the rest moved {outside:.2f} V",
+          abs(min(level) - 2.5) < 0.15 and abs(max(level) - 2.5) < 0.15
+          and inside > 0.5 and outside < 0.15)
+    quiet = max(abs(h[i] - h[i - 1]) for i in range(begin, end + 9000))
+    check(f"no jump while overdubbing or after (largest step {quiet:.2f} V)", quiet < 0.1)
+    report(m)
+
+
 def settings(m):
     return bytes(m.uc.mem_read(FLASH + 0x4000, 0x4000))
 
@@ -402,5 +446,6 @@ def run(name):
 
 
 if __name__ == "__main__":
-    with multiprocessing.Pool(5) as pool:
-        sys.exit(any(pool.map(run, sys.argv[3:] or ["pairing", "takes", "stress", "tempo", "tempo_change"])))
+    with multiprocessing.Pool(6) as pool:
+        sys.exit(any(pool.map(run, sys.argv[3:] or [
+            "pairing", "takes", "stress", "tempo", "tempo_change", "overdub"])))

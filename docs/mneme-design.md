@@ -5,9 +5,9 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 ![Panel map](images/1-panel.png)
 
 ## The two halves
-- **The seven knobs around LENGTH are, from left to right, the seven outputs from left to right.** The left half of the panel is the gates, the right half the CVs.
-- **Three gate channels:** left BIAS → t1, RATE → t2, JITTER → t3. Each knob is the density of its gate.
-- **Four CV channels:** DEJA VU → Y, STEPS → X1, SPREAD → X2, right BIAS → X3.
+- **The left half of the panel is the gates, the right half the CVs,** both from top to bottom.
+- **Three gate channels:** RATE → t1, left BIAS → t2, JITTER → t3. Each knob is the density of its gate.
+- **Four CV channels:** SPREAD → X1, right BIAS → X2, STEPS → X3, and DEJA VU in the middle → Y.
 - The gates no longer follow the CVs. The two halves only share the clock.
 - Every knob except LENGTH has its own CV input, so the densities can be modulated too. CV is added live and never recorded.
 
@@ -22,24 +22,32 @@ Working title, after the Greek muse of memory. Four looping CVs that you record 
 - If you go on for more than 4 bars, the last 4 are kept.
 - **If a take repeats too soon,** check LENGTH. It has to be fully right to play whole takes.
 - A channel without a take simply follows its knob.
-- **Undo the last take:** hold button 1 and tap button 2. The same again brings it back.
+- **Undo the last take or overdub:** hold button 1 and tap button 2. The same again brings it back.
 - **Clear a take:** hold button 1 and tap the centre button. This clears the channel you turned last, which then follows its knob again. Undo brings it back.
 
 ## Playing without recording
 - Turn a CV knob without REC and the output follows it. About half a second after you stop, it glides back to the take.
-- The take itself is untouched.
+- The take itself is untouched. To write into it, hold button 2.
 
-## Smooth or stepped (button 2)
-![Button 2](images/3-steps.png)
+## Overdub (button 2)
+![Overdub](images/3-overdub.png)
 
-- Button 2 only sets **how the next take is recorded.** Smooth: the light breathes. Stepped: the light blinks.
-- A stepped take holds one value per 16th. The voltage is not quantised.
-- **Each take keeps the mode it was recorded in.** Switching button 2 never changes a take or how it plays, so you can mix smooth and stepped channels freely. To change a channel, record it again.
-- The mode is fixed the moment a take starts; switching halfway only counts for the next one.
-- Playing a knob live follows the mode of that channel's take. A channel without a take follows button 2, so you hear what you would record.
+- **Hold button 2 and turn a CV knob.** From the moment the knob moves, it is written into the take of that channel, at the place where the take is playing, until you let go. Holding still is written too.
+- **The take keeps its length and its place in the bar.** Only a recording with button 1 sets the length.
+- The first of the four knobs that moves is the one that is written. For another channel, let go and hold button 2 again.
+- **What you hear is what is written.** The output glides to the knob in a few milliseconds and then follows it. When you let go, the take plays on from there.
+- If you hold on for more than one round of the loop, the last round stays.
+- With LENGTH turned down, only the part that plays is written.
+- A channel without a take has nothing to overdub: record one with button 1 first.
+- While an external clock is stopped, nothing is written.
+- **Undo:** hold button 1 and tap button 2 to get the take back as it was before the overdub. The same again brings the overdub back.
+- The light of button 2 blinks while you hold it, and is on while a knob is written. Tapping button 2 does nothing.
+- An overdub is part of the take: save it with 3 + 4, like a recording.
 
 ## Pairing a CV with a gate (button 3)
 A paired CV only takes a new value when its gate goes high, and holds it until the next hit. This goes for takes, live playing and the CV input.
+
+**This is how a CV plays in steps, in sync with a rhythm.** Takes are always recorded smooth; there is no separate switch for stepped takes. A CV that is not paired plays continuously.
 
 1. **Hold button 3.** You are now in pairing mode, for one gate at a time.
 2. **Choose the gate** by turning its density knob. Its CVs light up at once.
@@ -49,12 +57,12 @@ The lights at the buttons show the pairing, and nothing else, while you hold but
 
 | Gate | Light | | CV | Light |
 |---|---|---|---|---|
-| t1, left BIAS | 5 | | Y, DEJA VU | centre |
-| t2, RATE | 3 | | X1, STEPS | 2 |
-| t3, JITTER | 1 | | X2, SPREAD | 4 |
-| | | | X3, right BIAS | 6 |
+| t1, RATE | 1 | | X1, SPREAD | 2 |
+| t2, left BIAS | 3 | | X2, right BIAS | 4 |
+| t3, JITTER | 5 | | X3, STEPS | 6 |
+| | | | Y, DEJA VU | centre |
 
-The lights on the left are the gates, those on the right the CVs. A knob has the light beside it; JITTER and STEPS have the two at the top, and DEJA VU the centre one.
+The lights on the left are the gates, those on the right the CVs, from top to bottom like their knobs.
 
 - The lights at the output jacks can't be used for this: they follow the outputs and the processor can't set them separately. The outputs keep playing.
 - Turning knobs in pairing mode changes no density, output or take. Afterwards a knob takes over gradually as you turn it.
@@ -65,7 +73,7 @@ The lights on the left are the gates, those on the right the CVs. A knob has the
 ## CV variation
 ![Variation](images/4-variation.png)
 
-- Each channel loosens up until you touch its knob. The take is never overwritten, and a stepped take stays stepped.
+- Each channel loosens up until you touch its knob. The take is never overwritten.
 - There is no knob for it any more. It is fixed at a middle setting: mostly bending the curve, now and then swapping a beat, building up over about 3 minutes as on Kairos.
 
 ## Percussion gates
@@ -105,18 +113,18 @@ The three channels are identical. None of them is "the kick": styles are dealt o
 - **Button 6** sets the voltage range of the CVs. Hold it and turn a CV knob to set a single channel.
 - **Takes always play at the speed of the clock.** There is no setting to play them faster or slower.
 - **Clock:** Kairos OUT4 (16ths) into the left CLOCK, Kairos GATE OUT into the right CLOCK as reset. Without a clock it falls back to an internal tempo: hold button 5 and turn LENGTH. Button 5 does nothing else.
-- **Lights:** buttons 1 and 2 and the centre light are green only, so recording can't show red. Breathing works; the original firmware already fades these lights.
+- **Lights:** buttons 1 and 2 and the centre light are green only, so recording can't show red.
 - **Buttons 3 and 4** do nothing when tapped.
-- **Settings are saved by themselves:** pairings, pattern lengths, ranges, tempo, button 2 and freeze.
+- **Settings are saved by themselves:** pairings, pattern lengths, ranges, tempo and freeze.
 - **Takes are saved on request:** hold 3 + 4 for a second. The outputs freeze for a second or two, and all lights flash.
 - **Firmware update:** holding button 1 while switching on starts the updater, as on the original.
 
 ## Status and tests
 The firmware builds with GCC 4.8.3, the compiler of the original. It was first installed on the module on 24 December 2026. The checks below run on this PC, not on the module:
 
-- **All features on a simulated panel:** 24 tests with noisy knobs and an external clock, including random button mashing.
+- **All features on a simulated panel:** 23 tests with noisy knobs and an external clock, including random button mashing.
 - **Sync:** takes that start and end anywhere in the bar play back at the same place in the bar, within 0.11 V of what was played, also after the tempo of the clock has changed.
-- **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises. An 8 beat take repeats every 8 beats, at two clock rates.
+- **The finished binary in an emulated processor:** it starts, pairs X1 with t2, and still has that pairing and its takes after a power cycle. X1 changes 2 samples (0.06 ms) before t2 rises. An 8 beat take repeats every 8 beats, at two clock rates. After an overdub it still does, and only the part that was written has changed.
 - **Processor load:** the busiest block took 10,000 instructions. About 17,500 fit, estimated at 1.5 clock cycles each.
 - **The update audio:** the input stage and decoder of the original updater turn all four `.wav` files back into exactly the right firmware. With the long tone this still works when the level ramps, jumps or clips during the tone, as long as it is steady before the data starts.
 
@@ -150,9 +158,10 @@ These files start with 10 seconds of steady tone, so there is time to set the le
 - **Main risk:** the clone may differ from the original hardware.
 
 ## Decided
-- Button 1 records. Button 2 sets smooth or stepped for the next take only; existing takes never change.
+- Button 1 records a take and sets its length. Button 2 overdubs: it writes into the take and leaves the length alone.
+- No switch for smooth or stepped takes. A CV plays in steps when it is paired with a gate.
 - Groove and interplay are always automatic, without controls.
-- Left BIAS, RATE and JITTER are gate densities. DEJA VU, STEPS, SPREAD and right BIAS are the CV knobs. CV variation is fixed.
+- RATE, left BIAS and JITTER are the densities of t1, t2 and t3. SPREAD, right BIAS, STEPS and DEJA VU are X1, X2, X3 and Y. CV variation is fixed.
 - Internal tempo is hidden behind button 5.
 - No setting for the speed of a take: it was confusing.
 - After live play, the output returns to the take.

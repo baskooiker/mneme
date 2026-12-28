@@ -20,7 +20,7 @@ def title(t,s): return [tx(40,44,t,24,w=700),tx(40,70,s,15,SEC)]
 sm=lambda v,n:np.convolve(np.pad(v,n,mode='edge'),np.ones(n)/n,'same')[n:-n]
 
 # 1. panel
-b=title('Panel map','Knob, button and jack positions from the Marbles v70 panel file. The seven knobs are, left to right, the seven outputs. Purple = gates; other colours = the four CV channels.')
+b=title('Panel map','Knob, button and jack positions from the Marbles v70 panel file. Left half: the gate densities, top to bottom. Right half: the CV channels, top to bottom. Purple = gates; other colours = the four CVs.')
 ox,oy=330,-10
 P=lambda x,y:(ox+x,oy+y)
 b.append(rc(ox,oy+110,900,1060,'#fafafa',r=10,s=AX))
@@ -28,20 +28,20 @@ def knob(x,y,r,col,name,sub):
     X,Y=P(x,y); f=col or '#fff'
     b.append(ci(X,Y,r,f if col else '#fff',INK,2)); b.append(ln(X,Y-r+4,X,Y-r*0.4,INK,4))
     b.append(tx(X,Y+r+20,name,16,a='middle',w=700)); b.append(tx(X,Y+r+38,sub,13,SEC,'middle'))
-for (x,y,r,k,n) in [(449,218,42,'Y','DEJA VU'),(588,725,42,'X1','STEPS'),(668,346,72,'X2','SPREAD'),(805,574,42,'X3','BIAS')]: knob(x,y,r,C[k],n,f'channel {k}')
-knob(230,346,72,GL,'RATE','density of t2'); knob(449,503,42,None,'LENGTH','loop window, beats')
-knob(93,574,42,GL,'BIAS','density of t1'); knob(310,725,42,GL,'JITTER','density of t3')
+for (x,y,r,k,n) in [(449,218,42,'Y','DEJA VU'),(668,346,72,'X1','SPREAD'),(805,574,42,'X2','BIAS'),(588,725,42,'X3','STEPS')]: knob(x,y,r,C[k],n,f'channel {k}')
+knob(230,346,72,GL,'RATE','density of t1'); knob(449,503,42,None,'LENGTH','loop window, beats')
+knob(93,574,42,GL,'BIAS','density of t2'); knob(310,725,42,GL,'JITTER','density of t3')
 def btn(x,y,r,led,n,lit=False):
     X,Y=P(x,y); b.append(ci(X,Y,r,'#d9f2dc' if lit else '#e9e9e9'));
     if led: b.append(ci(*P(*led),7,'#fff'))
     b.append(tx(X,Y+6,n,16,a='middle',w=700))
 X,Y=P(162,174); b+=[ci(X,Y,30,INK),tx(X,Y+6,'REC',15,'#fff','middle',700)]
-btn(736,174,30,None,'2',True)
+btn(736,174,30,None,'2')
 btn(68,381,22,(68,325),'3');btn(831,381,22,(831,325),'4');btn(262,587,22,(262,540),'5');btn(637,587,22,(637,540),'6')
 X,Y=P(449,662); b+=[ci(X,Y,28,'#e9e9e9'),tx(X,Y+6,'NEW',14,a='middle',w=700),ci(*P(449,712),7,'#0aac23')]
-for x,n,k in [(93,'CLOCK',None),(212,'RATE','G'),(331,'JITTER','G'),(449,'DEJA VU','Y'),(568,'STEPS','X1'),(687,'SPREAD','X2'),(805,'RESET',None)]:
+for x,n,k in [(93,'CLOCK',None),(212,'RATE','G'),(331,'JITTER','G'),(449,'DEJA VU','Y'),(568,'STEPS','X3'),(687,'SPREAD','X1'),(805,'RESET',None)]:
     X,Y=P(x,950); b+=[ci(X,Y,28,'#fff',C.get(k,INK),5 if k else 1.5),ci(X,Y,12,'#777'),tx(X,Y-38,n,13,SEC,'middle')]
-for x,k in [(93,'G'),(805,'X3')]:
+for x,k in [(93,'G'),(805,'X2')]:
     X,Y=P(x,806); b+=[ci(X,Y,28,'#fff',C[k],5),ci(X,Y,12,'#777'),tx(X,Y-38,'BIAS',13,SEC,'middle')]
 b.append(rc(ox+38,oy+1010,824,142,'#4a4a4a',r=8))
 for x,n in zip([93,212,331,449,568,687,805],['t1','t2','t3','Y','X1','X2','X3']):
@@ -51,12 +51,12 @@ def note(x,y,h,*l,sw=None):
     if sw: b.append(rc(x,y-13,14,14,sw,r=3))
     b.append(tx(x+(22 if sw else 0),y,h,16,w=700))
     for i,s in enumerate(l): b.append(tx(x,y+21+i*19,s,14,SEC))
-note(36,240,'1  REC','Hold: record while held,','up to 4 bars','Tap: arm, tap to close','Hold 1 + tap 2: undo','Hold 1 + tap centre:','clear the last channel')
-note(36,440,'3  PAIRING','Hold + density knob:','choose the gate','Hold + CV knob: right =','connect, left = disconnect')
+note(36,240,'1  REC','Hold: record while held,','up to 4 bars','Tap: arm, tap to close','Hold 1 + tap 2: undo take','or overdub','Hold 1 + tap centre:','clear the last channel')
+note(36,440,'3  PAIRING','Hold + density knob:','choose the gate','Hold + CV knob: right =','connect, left = disconnect','Paired CV: steps on its hits')
 note(36,650,'5  TEMPO','Hold + LENGTH: tempo,','used without a clock','Tap: nothing')
 note(36,1025,'CLOCK','16ths, from Kairos OUT4')
 note(36,1085,'t1  t2  t3','Three equal gate channels,','patterns of up to 32 steps')
-note(1262,240,'2  SMOOTH / STEPPED','Tap: how the next take','is recorded','Breathes = smooth','Blinks = stepped 16ths')
+note(1262,240,'2  OVERDUB','Hold + CV knob: write the','knob into its loop','The length stays','Tap: nothing')
 note(1262,440,'4  PATTERN LENGTH','Hold + density knob:','1 to 32 steps','Hold 3 + 4: save takes')
 note(1262,650,'6  RANGE','0-2V, 0-5V, ±5V','as printed','Hold + channel knob:','depth of that channel')
 note(1262,830,'NEW (centre)','Tap: new groove on the','next bar','Hold 1 s: freeze or unfreeze','Light off = frozen')
@@ -97,30 +97,39 @@ b+=[rc(x(2.1),566,4*bw,18,'#0aac23',r=4),tx(x(1.2)-4,606,'armed, blinks',13,SEC,
 b.append(ln(x(2.1),195,x(2.1),615,INK,1.5,'4 4')); b.append(tx(x(2.1)+8,372,'first movement starts the take',14))
 save('2-recording',W,H,b)
 
-# 3. smooth / stepped, chosen per take
-W,H=1400,640; b=title('Button 2 decides how the next take is recorded','Illustrative, four bars. X1 is recorded smooth, X2 stepped. Switching button 2 leaves X1 alone.')
+# 3. overdub
+W,H=1400,660; b=title('Button 2 writes the knob into the loop','Illustrative: four bars of a take of one bar. Hold button 2 and turn the knob. That part of the loop is replaced; its length stays.')
 L,R=190,1360; bw=(R-L)/4; X=lambda t:L+t*bw
-for i in range(17): b.append(ln(X(i/4),100,X(i/4),580,AX if i%4==0 else GRID))
-for i in range(4): b.append(tx(X(i)+4,602,f'bar {i+1}',13,SEC))
-sw=1.6; b+=[tx(40,137,'Button 2 light',15,w=700)]
-n=int(sw*200)
-for k in range(800):
-    t=k/200; o=.5-.5*np.cos(2*np.pi*t) if t<sw else float((t*4)%1<.25)
-    if o>.02: b.append(f'<rect x="{X(t):.2f}" y="120" width="{bw/200+.4:.2f}" height="22" fill="#0aac23" fill-opacity="{o:.2f}"/>')
-b+=[rc(L,120,R-L,22,'none',s=AX),tx(X(0)+6,166,'smooth',14,SEC),tx(X(sw)+8,166,'tapped: stepped from now on',14)]
-b.append(ln(X(sw),110,X(sw),580,INK,1.5,'4 4'))
-def rec(t0,y,h): b.extend([rc(X(t0),y,bw,h,'#0aac23',.07),tx(X(t0)+bw-8,y+18,'recording',14,SEC,'end')])
-q=np.linspace(0,1,1600); g=gest(q); g2=gest((q*1.0+.5)%1)*.9+.05
-yy=lambda v,y0:y0-v*130
-rec(0,190,170); rec(2,400,170)
-b+=[tx(40,280,'X1',16,w=700),tx(40,300,'smooth take',14,SEC),tx(40,490,'X2',16,w=700),tx(40,510,'stepped take',14,SEC)]
-for i in range(4): b.append(pl(X(i+q),yy(g,350),C['X1'],3))
-stp=np.interp(np.floor(q*16-1e-9).clip(0)/16,q,g2)
-b.append(ln(X(0),yy(g2[0],560),X(2),yy(g2[0],560),C['X2'],3,'5 5')); b.append(tx(X(0)+6,yy(g2[0],560)-12,'no take yet: follows its knob',14,SEC))
-b.append(pl(X(2+q),yy(g2,560),AX,1.5))
-for i in (2,3): b.append(pl(X(i+q),yy(stp,560),C['X2'],3))
-b+=[ln(L,626,L+24,626,AX,2),tx(L+32,631,'knob movement while recording',14,SEC)]
-save('3-steps',W,H,b)
+for i in range(17): b.append(ln(X(i/4),100,X(i/4),600,AX if i%4==0 else GRID))
+for i in range(4): b.append(tx(X(i)+4,622,f'bar {i+1}',13,SEC))
+t0,t1,t2=1.30,1.42,1.80   # button pressed, knob starts to move, button let go
+q=np.linspace(0,1,1600,endpoint=False); g=gest(q)
+t=np.linspace(0,4,6400,endpoint=False); p=t%1
+kn=np.full_like(t,.3); m=(t>=t1)&(t<t1+.2); kn[m]=.3+.45*(.5-.5*np.cos(np.pi*(t[m]-t1)/.2)); kn[t>=t1+.2]=.75
+old=np.interp(p,q,g,period=1)
+w=np.clip((q-(t1-1))/.02,0,1)*np.clip(((t2-1)+.03-q)/.03,0,1)      # where the loop was written
+new=g*(1-w)+np.interp(1+q,t,kn)*w
+out=np.where(t<t2,np.interp(p,q,g*(1-np.clip((q-(t1-1))/.02,0,1))+np.interp(1+q,t,kn)*np.clip((q-(t1-1))/.02,0,1),period=1),np.interp(p,q,new,period=1))
+out[t<t1]=old[t<t1]
+b+=[rc(X(t1),108,(t2-t1)*bw,492,'#0aac23',.07)]
+b+=[tx(40,137,'Button 2',15,w=700),rc(X(t0),118,(t2-t0)*bw,28,INK,r=4),tx(X(t0)-8,138,'held',14,SEC,'end')]
+b+=[tx(40,187,'Light 2',15,w=700)]
+for s in np.arange(t0,t1-.02,.04): b.append(rc(X(s),172,6,18,'#0aac23',r=2))
+b+=[rc(X(t1),172,(t2-t1)*bw,18,'#0aac23',r=4),tx(X(t0)-6,186,'blinks',13,SEC,'end'),tx(X(t2)+8,186,'writing, solid',13,SEC)]
+yk=lambda v:345-v*110
+b+=[tx(40,290,'X1 knob',15,w=700),pl(X(t),yk(kn),INK)]
+yo=lambda v:575-v*170
+b+=[tx(40,480,'X1 output',15,w=700)]
+for i in (1,2,3):
+    m=(q>t1-1-.01)&(q<t2-1+.04); b.append(pl(X(i+q[m]),yo(g[m]),AX,1.5))
+for i in range(4):
+    m=(t>=i)&(t<i+1); b.append(pl(X(t[m]),yo(out[m]),C['X1'],3))
+for s,n in ((t1,'the knob moves: writing starts'),(t2,'let go: the loop plays on, with the same length')):
+    b.append(ln(X(s),108,X(s),600,INK,1.5,'4 4'))
+b+=[tx(X(t1)-8,232,'the knob moves:',14,a='end'),tx(X(t1)-8,250,'writing starts',14,a='end')]
+b+=[tx(X(t2)+8,232,'let go: the loop plays on,',14),tx(X(t2)+8,250,'with the same length',14)]
+b+=[ln(L,646,L+24,646,AX,2),tx(L+32,651,'the loop as it was',14,SEC),ln(L+200,646,L+224,646,C['X1'],3),tx(L+232,651,'what plays',14,SEC)]
+save('3-overdub',W,H,b)
 
 # 4. variation
 W,H=1400,740; b=title('Left alone, a take starts to wander','Simulated and sped up: the real build-up takes about 3 minutes. One channel, one-bar loop. Touching the knob brings the take back.')

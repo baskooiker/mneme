@@ -71,9 +71,8 @@ class CvChannel {
     rng_ = rng;
     range_ = RANGE_5V;
     live_ = 0.0f;
-    smooth_ = raw_ = held_ = 0.0f;
-    step_ = beat_ = playback_step_ = 0xffffffff;
-    was_stepped_ = was_playing_ = false;
+    smooth_ = raw_ = held_ = dry_ = 0.0f;
+    beat_ = 0xffffffff;
     Calm();
   }
 
@@ -115,7 +114,7 @@ class CvChannel {
       const TakePool& pool,
       const Take& take,
       bool recording,
-      bool stepped,      // for a channel that has no take, or is recording
+      bool overdub,      // the knob is being written over the take
       float knob,
       float cv,
       int window,        // beats of the take that are played
@@ -123,31 +122,19 @@ class CvChannel {
       uint32_t step,
       float phase) {
     float value = knob;
-    uint32_t playback_step = 0;
-    bool playing = !recording && take.valid();
-    if (playing) {
-      stepped = take.stepped;
-      value = Play(pool, take, window, evolving, step, phase, &playback_step);
+    if (overdub) {
+      // Glide from what played to the knob, in 8 ms. This is what is written,
+      // so that the take sounds as it did while it was overdubbed.
+      value = dry_ + (knob - dry_) * 0.02f;
+    } else if (!recording && take.valid()) {
+      value = Play(pool, take, window, evolving, step, phase);
       value += (knob - value) * live_;
     }
-    value = Clamp(value, 0.0f, 1.0f) + cv;
-
-    if (stepped) {
-      // Only take a new value when a 16th starts, of the song or of the take.
-      // A take that starts to play in the middle of one waits for the next.
-      if (step != step_ || !was_stepped_ ||
-          (playing == was_playing_ && playback_step != playback_step_)) {
-        smooth_ = value;
-      }
-    } else {
-      // Hide the resolution of the converters and the seam of the loop.
-      smooth_ += (value - smooth_) * 0.3f;
-    }
-    was_stepped_ = stepped;
-    was_playing_ = playing;
-    step_ = step;
-    playback_step_ = playback_step;
-    raw_ = stepped ? smooth_ : value;
+    dry_ = Clamp(value, 0.0f, 1.0f);
+    value = dry_ + cv;
+    // Hide the resolution of the converters and the seam of the loop.
+    smooth_ += (value - smooth_) * 0.3f;
+    raw_ = value;
     return smooth_;
   }
 
@@ -163,6 +150,8 @@ class CvChannel {
 
   inline float amount() const { return amount_; }
   inline float live() const { return live_; }
+  // The last value without the CV input, 0..1.
+  inline float dry() const { return dry_; }
 
   float ToVolts(float value) const {
     if (range_ == RANGE_BIPOLAR) {
@@ -179,30 +168,23 @@ class CvChannel {
       int window,
       bool evolving,
       uint32_t step,
-      float phase,
-      uint32_t* playback_step) {
+      float phase) {
     float f = phase * kFramesPerStep;
     uint32_t frame = step * kFramesPerStep;
     uint32_t whole = static_cast<uint32_t>(f);
     float fraction = f - static_cast<float>(whole);
     frame += whole;
 
-    uint32_t length = take.beats * kFramesPerBeat;
-    uint32_t loop = window < take.beats ? window * kFramesPerBeat : length;
-    uint32_t position = (frame % loop + loop - take.origin % loop) % loop;
+    uint32_t loop = TakeLoop(take, window);
+    uint32_t position = TakePosition(take, loop, frame);
 
     uint32_t beat = frame / kFramesPerBeat;
     if (beat != beat_) {
       beat_ = beat;
       NextBeat(evolving, loop / kFramesPerBeat);
     }
-    *playback_step = frame / kFramesPerStep;
 
     float along = static_cast<float>(frame % kFramesPerBeat) / kFramesPerBeat;
-    if (take.stepped) {
-      position -= position % kFramesPerStep;
-      fraction = 0.0f;
-    }
     if (swap_) {
       position = (position + swap_ * kFramesPerBeat) % loop;
     }
@@ -236,11 +218,8 @@ class CvChannel {
   float smooth_;
   float raw_;
   float held_;
-  uint32_t step_;
-  uint32_t playback_step_;
+  float dry_;
   uint32_t beat_;
-  bool was_stepped_;
-  bool was_playing_;
 };
 
 }  // namespace mneme

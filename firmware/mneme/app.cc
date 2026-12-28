@@ -11,10 +11,10 @@ using namespace stmlib;
 const int cv_knob[kNumCvs] = { KNOB_Y, KNOB_X1, KNOB_X2, KNOB_X3 };
 const int gate_knob[kNumGates] = { KNOB_T1, KNOB_T2, KNOB_T3 };
 
-// The lights that stand for the channels in pairing mode: the lights on the
-// left for the gates, those on the right and the centre one for the CVs. A
-// knob has the light beside it; JITTER and STEPS have the ones at the top.
-const int gate_light[kNumGates] = { BUTTON_5, BUTTON_3, BUTTON_REC };
+// The lights that stand for the channels in pairing mode: 1, 3 and 5 on the
+// left for t1 to t3, 2, 4 and 6 on the right for X1 to X3, both from top to
+// bottom like their knobs, and the centre one for Y.
+const int gate_light[kNumGates] = { BUTTON_REC, BUTTON_3, BUTTON_5 };
 const int cv_light[kNumCvs] = { BUTTON_CENTER, BUTTON_2, BUTTON_4, BUTTON_6 };
 
 const float kTurn = 0.03f;           // how far a knob has to turn in a mode
@@ -33,7 +33,7 @@ void AppSettings::Init() {
   for (int i = 0; i < kNumGates; ++i) {
     pattern_length[i] = kPatternSteps;
   }
-  stepped = frozen = false;
+  frozen = false;
   tempo = 26;                        // 120 BPM
 }
 
@@ -51,7 +51,7 @@ void AppSettings::Pack(uint8_t* b) const {
   }
   b[2] = lengths & 0xff;
   b[3] = lengths >> 8;
-  b[6] = tempo | (stepped ? 0x40 : 0) | (frozen ? 0x80 : 0);
+  b[6] = tempo | (frozen ? 0x80 : 0);   // 0x40 is not in use
 }
 
 bool AppSettings::Unpack(const uint8_t* b) {
@@ -67,7 +67,6 @@ bool AppSettings::Unpack(const uint8_t* b) {
     pattern_length[i] = ((lengths >> (5 * i)) & 31) + 1;
   }
   tempo = b[6] & 0x3f;
-  stepped = b[6] & 0x40;
   frozen = b[6] & 0x80;
   return true;
 }
@@ -77,6 +76,7 @@ void App::Init(uint32_t seed, float* cv_scale, float* cv_offset) {
   transport_.Init();
   takes_.Init();
   recorder_.Init(&takes_);
+  overdub_.Init(&takes_);
   percussion_.Init(&rng_);
   for (int i = 0; i < kNumCvs; ++i) {
     cv_[i].Init(&rng_);
@@ -179,7 +179,9 @@ void App::OnPress(int button) {
   consumed_[button] = false;
   if (pressed_[BUTTON_REC] && button != BUTTON_REC) {
     // Combinations with REC.
-    if (button == BUTTON_2 || button == BUTTON_CENTER) {
+    if (overdub_.armed()) {
+      // Not while button 2 is held to overdub.
+    } else if (button == BUTTON_2 || button == BUTTON_CENTER) {
       recorder_.Cancel();
       if (button == BUTTON_2) {
         takes_.Undo();
@@ -194,7 +196,7 @@ void App::OnPress(int button) {
 
   switch (button) {
     case BUTTON_REC:
-      if (mode_ != MODE_PLAY) {
+      if (mode_ != MODE_PLAY || overdub_.armed()) {
         consumed_[button] = true;
       } else if (recorder_.state() == RECORDER_IDLE) {
         recorder_.Arm();
@@ -210,9 +212,9 @@ void App::OnPress(int button) {
       break;
 
     case BUTTON_2:
-      if (mode_ == MODE_PLAY) {
-        settings_.stepped = !settings_.stepped;
-        Changed();
+      // Overdub while it is held.
+      if (mode_ == MODE_PLAY && recorder_.state() == RECORDER_IDLE) {
+        overdub_.Arm();
       }
       break;
 
@@ -220,7 +222,7 @@ void App::OnPress(int button) {
     case BUTTON_4:
     case BUTTON_5:
     case BUTTON_6:
-      if (recorder_.state() != RECORDER_IDLE) {
+      if (recorder_.state() != RECORDER_IDLE || overdub_.armed()) {
         break;
       }
       if ((button == BUTTON_3 && mode_ == MODE_PATTERN_LENGTH) ||
@@ -247,6 +249,8 @@ void App::OnRelease(int button, int held) {
     } else if (recorder_.state() == RECORDER_ARMED && held >= kTapTime) {
       recorder_.Cancel();
     }
+  } else if (button == BUTTON_2) {
+    EndOverdub();
   } else if (button == BUTTON_CENTER) {
     if (!consumed_[button] && mode_ == MODE_PLAY) {
       percussion_.RequestScene();
@@ -265,6 +269,16 @@ void App::OnRelease(int button, int held) {
       Changed();
     }
     LeaveMode();
+  }
+}
+
+void App::EndOverdub() {
+  int channel = overdub_.End();
+  if (channel >= 0) {
+    // The take plays on from here, as after a recording.
+    cv_[channel].EndLive();
+    cv_[channel].Calm();
+    tracker_[channel].LetGo(reader_[cv_knob[channel]].unscaled_pot());
   }
 }
 
@@ -401,7 +415,6 @@ void App::UpdateLights() {
       ? (static_cast<float>(transport_.step() % kStepsPerBar) + transport_.phase())
           / kStepsPerBar
       : static_cast<float>(time_ % 2000) / 2000.0f;
-  float beat = bar * 4.0f - static_cast<float>(static_cast<int>(bar * 4.0f));
 
   switch (recorder_.state()) {
     case RECORDER_IDLE:
@@ -414,12 +427,11 @@ void App::UpdateLights() {
       break;
   }
 
-  if (settings_.stepped) {
-    SetLight(BUTTON_2, LIGHT_GREEN, beat < 0.25f ? 16 : 0);
-  } else {
-    float triangle = bar < 0.5f ? bar * 2.0f : 2.0f - bar * 2.0f;
-    SetLight(BUTTON_2, LIGHT_GREEN,
-             static_cast<int>(triangle * triangle * 16.0f + 0.5f));
+  // Overdub: like REC, blinking until a knob moves.
+  if (overdub_.channel() >= 0) {
+    SetLight(BUTTON_2, LIGHT_GREEN, 16);
+  } else if (overdub_.armed()) {
+    SetLight(BUTTON_2, LIGHT_GREEN, (time_ / 100) & 1 ? 16 : 0);
   }
 
   if (!settings_.frozen) {
@@ -452,6 +464,8 @@ void App::Process(const AppInput& in, AppOutput* out) {
     Tick(in.button);
   }
 
+  takes_.CopyStep();
+
   bool evolving = transport_.running() && !settings_.frozen;
   for (int i = 0; i < kNumCvs; ++i) {
     bool started = false;
@@ -462,11 +476,15 @@ void App::Process(const AppInput& in, AppOutput* out) {
       touched_ = i;
       if (recorder_.state() == RECORDER_ARMED && transport_.running()) {
         recorder_.Begin(
-            i, settings_.stepped, tracker_[i].rest(),
-            transport_.step(), transport_.phase());
+            i, tracker_[i].rest(), transport_.step(), transport_.phase());
+      } else if (overdub_.armed() && transport_.running()) {
+        overdub_.Begin(i);
       }
     }
-    cv_[i].UpdateControls(tracker_[i].moving() && mode_ == MODE_PLAY, evolving);
+    // A channel that is overdubbed follows its knob, also when that is still.
+    cv_[i].UpdateControls(
+        (tracker_[i].moving() || overdub_.writing(i)) && mode_ == MODE_PLAY,
+        evolving);
   }
   if (recorder_.state() >= RECORDER_RECORDING && !transport_.running()) {
     recorder_.Cancel();
@@ -514,15 +532,17 @@ void App::Process(const AppInput& in, AppOutput* out) {
         }
       }
       for (int c = 0; c < kNumCvs; ++c) {
-        bool is_recording = recorder_.recording(c);
         cv_[c].Render(
-            takes_, takes_.take(c), is_recording,
-            is_recording ? recorder_.stepped() : settings_.stepped,
+            takes_, takes_.take(c), recorder_.recording(c), overdub_.writing(c),
             knob_[cv_knob[c]], knob_cv_[cv_knob[c]],
             window_, evolving, step, phase);
         int pair = settings_.pair[c];
         out->voltage[c][i] = cv_[c].Output(
             pair != 0, pair && (triggers >> (pair - 1) & 1));
+      }
+      if (overdub_.channel() >= 0 && transport_.running()) {
+        // What the channel played just now goes into its take.
+        overdub_.Process(cv_[overdub_.channel()].dry(), window_, step, phase);
       }
     } else {
       for (int c = 0; c < kNumCvs; ++c) {

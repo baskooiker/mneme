@@ -91,7 +91,7 @@ void TestRecording() {
     Freeze(&r);
     RecordGesture(&r, KNOB_X1, late * 0.8f);
     const Take& take = r.app.takes().take(kX1);
-    CHECK(take.valid() && take.beats == 4 && !take.stepped);
+    CHECK(take.valid() && take.beats == 4);
     CHECK(take.origin % (16 * kFramesPerStep) == 0);
     CHECK(!r.Lit(BUTTON_REC));
     r.NextBar();
@@ -352,40 +352,124 @@ std::vector<char> ClockSamples(const Rig& r) {
   return v;
 }
 
-void TestStepped() {
+// Button 2: write over a part of a take that plays. RecordGesture() gives a
+// bar that goes up in beat 1, is 4.5 V in beat 2, goes down in beat 3 and is
+// 1.5 V in beat 4.
+void TestOverdub() {
   Rig r;
-  RecordGesture(&r, KNOB_X1);                   // smooth
   Freeze(&r);
+  RecordGesture(&r, KNOB_X1);
+  Take before = r.app.takes().take(kX1);
   r.NextBar();
-  size_t a = r.volts[kX1].size();
-  r.Run(2.0f);
-  r.Tap(BUTTON_2);
-  CHECK(r.app.settings().stepped);
-  r.NextBar();
-  size_t b = r.volts[kX1].size();
-  r.Run(2.0f);
-  double worst = 0;
-  for (int i = 100; i < 63000; ++i) {
-    double d = fabs(r.volts[kX1][a + i] - r.volts[kX1][b + i]);
-    if (d > worst) worst = d;
-  }
-  NEAR(worst, 0, 0.06);                         // the smooth take is untouched
-  CHECK(!r.app.takes().take(kX1).stepped);
+  uint32_t bar = r.app.transport().step();
+  r.RunTo(bar + 2);
+  float rising = r.Volt(kX1);
+  r.RunTo(bar + 6);
+  NEAR(r.Volt(kX1), 4.5, 0.1);
 
-  size_t from = r.volts[kX2].size();
-  RecordGesture(&r, KNOB_X2);
-  CHECK(r.app.takes().take(kX2).stepped);
-  r.Run(3.0f);
-  r.Tap(BUTTON_2);                              // back to smooth: no effect
-  r.cv[KNOB_X2] = 0.5f;                         // CV is stepped as well
-  r.Run(4.0f);
-  CHECK(r.app.takes().take(kX2).stepped);
-  NEAR(ChangeOutside(r, kX2, from, ClockSamples(r)), 0, 1e-6);
-  int levels = 0;
-  for (size_t i = r.volts[kX2].size() - 64000; i < r.volts[kX2].size(); ++i) {
-    levels += fabs(r.volts[kX2][i] - r.volts[kX2][i - 1]) > 0.02;
+  // A tap does nothing.
+  AppSettings settings = r.app.settings();
+  r.Tap(BUTTON_2);
+  CHECK(!memcmp(&settings, &r.app.settings(), sizeof(settings)));
+  CHECK(!r.app.overdub().armed() && r.app.light(BUTTON_2).level == 0);
+
+  // Beats 2 and 3 become 3 V. The knob is still for most of it.
+  bar += 16;
+  r.RunTo(bar + 4);
+  size_t from = r.volts[kX1].size();
+  r.Press(BUTTON_2);
+  CHECK(r.app.overdub().armed() && r.app.overdub().channel() < 0);
+  r.Turn(KNOB_X1, 0.6f, 0.1f);
+  CHECK(r.app.overdub().channel() == kX1);
+  CHECK(r.app.light(BUTTON_2).level == 16);
+  r.RunTo(bar + 12);
+  r.Release(BUTTON_2);
+  CHECK(!r.app.overdub().armed() && r.app.light(BUTTON_2).level == 0);
+  Take after = r.app.takes().take(kX1);
+  CHECK(after.beats == before.beats && after.origin == before.origin);
+  for (int n = 1; n <= 3; ++n) {
+    r.RunTo(bar + 16 * n + 2);
+    NEAR(r.Volt(kX1), rising, 0.05);
+    r.RunTo(bar + 16 * n + 6);
+    NEAR(r.Volt(kX1), 3.0, 0.05);
+    r.RunTo(bar + 16 * n + 10);
+    NEAR(r.Volt(kX1), 3.0, 0.05);
+    r.RunTo(bar + 16 * n + 14);
+    NEAR(r.Volt(kX1), 1.5, 0.05);
   }
-  CHECK(levels >= 6 && levels <= 16);
+  // No jumps where the overdub starts and ends. The seam of the take itself,
+  // from 1.5 V back to 0 V at the start of the bar, does not count.
+  double jump = 0;
+  for (size_t i = from; i < r.volts[kX1].size(); ++i) {
+    double step = fmod((i - from) / 4000.0 + 4.0, 16.0);
+    if (step < 0.5 || step > 15.9) continue;
+    double d = fabs(double(r.volts[kX1][i] - r.volts[kX1][i - 1]));
+    if (d > 0.05 && getenv("VERBOSE")) printf("  jump of %.2f V to %.2f V at step %.1f\n", d, r.volts[kX1][i], step);
+    jump = std::max(jump, d);
+  }
+  printf("  largest change in a sample, from the overdub on: %.3f V\n", jump);
+  CHECK(jump < 0.07);
+
+  // Undo and redo.
+  bar += 64;
+  r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
+  CHECK(!r.app.overdub().armed());
+  r.RunTo(bar + 6);
+  NEAR(r.Volt(kX1), 4.5, 0.1);
+  r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
+  r.RunTo(bar + 16 + 6);
+  NEAR(r.Volt(kX1), 3.0, 0.05);
+
+  // With LENGTH at two beats, only those play and only those are written.
+  r.Turn(KNOB_LENGTH, 0.09f, 0.2f);
+  r.NextBar();
+  bar = r.app.transport().step();
+  r.Press(BUTTON_2);
+  r.Turn(KNOB_X1, 0.2f, 0.1f);
+  r.RunTo(bar + 24);                            // three times around
+  r.Release(BUTTON_2);
+  r.Turn(KNOB_LENGTH, 1.0f, 0.2f);
+  r.NextBar();
+  bar = r.app.transport().step();
+  r.RunTo(bar + 2);
+  NEAR(r.Volt(kX1), 1.0, 0.05);
+  r.RunTo(bar + 6);
+  NEAR(r.Volt(kX1), 1.0, 0.05);
+  r.RunTo(bar + 10);
+  NEAR(r.Volt(kX1), 3.0, 0.05);
+  r.RunTo(bar + 14);
+  NEAR(r.Volt(kX1), 1.5, 0.05);
+  CHECK(r.app.takes().take(kX1).beats == before.beats);
+
+  // A channel without a take has nothing to overdub.
+  r.Press(BUTTON_2);
+  r.Turn(KNOB_X2, 0.7f, 0.2f);
+  CHECK(r.app.overdub().armed() && r.app.overdub().channel() < 0);
+  r.Release(BUTTON_2);
+  CHECK(!r.app.takes().take(kX2).valid());
+
+  // The other buttons wait while button 2 is held.
+  r.Press(BUTTON_2);
+  r.Press(BUTTON_REC);
+  r.Turn(KNOB_X2, 0.2f, 0.2f);
+  CHECK(r.app.recorder().state() == RECORDER_IDLE);
+  r.Press(BUTTON_3);
+  CHECK(r.app.mode() == MODE_PLAY);
+  r.Release(BUTTON_3); r.Release(BUTTON_REC); r.Release(BUTTON_2);
+  CHECK(r.app.recorder().state() == RECORDER_IDLE && !r.app.takes().take(kX2).valid());
+
+  // Without a clock nothing is written.
+  r.NextBar();
+  r.clock_on = false;
+  r.Run(2.0f);
+  Take stopped = r.app.takes().take(kX1);
+  uint16_t sum = 0, sum2 = 0;
+  for (int i = 0; i < kRingFrames; ++i) sum += r.app.takes().buffer(stopped)[i] * (i | 1);
+  r.Press(BUTTON_2);
+  r.Turn(KNOB_X1, 0.8f, 0.3f);
+  r.Release(BUTTON_2);
+  for (int i = 0; i < kRingFrames; ++i) sum2 += r.app.takes().buffer(stopped)[i] * (i | 1);
+  CHECK(sum == sum2);
 }
 
 void TestLivePlay() {
@@ -411,8 +495,6 @@ void TestLivePlay() {
 void TestUndoAndClear() {
   Rig r;
   Freeze(&r);
-  r.Tap(BUTTON_2);
-  bool stepped = r.app.settings().stepped;
   RecordGesture(&r, KNOB_X1);
   CHECK(r.app.takes().take(kX1).valid());
   for (int i = 0; i < 2; ++i) {
@@ -420,7 +502,6 @@ void TestUndoAndClear() {
     CHECK(r.app.takes().take(kX1).valid() == (i == 1));   // undo, redo
     CHECK(r.app.recorder().state() == RECORDER_IDLE);
   }
-  CHECK(r.app.settings().stepped == stepped);
   r.Press(BUTTON_REC); r.Tap(BUTTON_CENTER); r.Release(BUTTON_REC);
   CHECK(!r.app.takes().take(kX1).valid());
   r.Press(BUTTON_REC); r.Tap(BUTTON_2); r.Release(BUTTON_REC);
@@ -452,13 +533,13 @@ void TestPairing() {
   for (int g = 0; g < 3; ++g) count[g] = Bits(Hits(r, g));
 
   // Select t2 with its density knob and pair X1 and Y with it. The lights:
-  // 5, 3 and 1 for t1 to t3; centre, 2, 4 and 6 for Y and X1 to X3.
+  // 1, 3 and 5 for t1 to t3; centre, 2, 4 and 6 for Y and X1 to X3.
   #define LIT(r) (r.Lit(BUTTON_REC) | r.Lit(BUTTON_2) << 1 | r.Lit(BUTTON_3) << 2 | \
       r.Lit(BUTTON_4) << 3 | r.Lit(BUTTON_5) << 4 | r.Lit(BUTTON_6) << 5 | r.Lit(BUTTON_CENTER) << 6)
   const int k1 = 1, k2 = 2, k3 = 4, k5 = 16, kCentre = 64;
   r.Press(BUTTON_3);
   CHECK(r.app.mode() == MODE_PAIR);
-  CHECK(LIT(r) == k5);                          // t1, nothing paired
+  CHECK(LIT(r) == k1);                          // t1, nothing paired
   r.Turn(KNOB_T2, 0.8f, 0.3f);
   CHECK(LIT(r) == k3);                          // t2
   r.Turn(KNOB_X1, 0.5f, 0.2f);
@@ -467,7 +548,7 @@ void TestPairing() {
   r.Turn(KNOB_Y, 0.3f, 0.2f);                   // and disconnect Y again
   CHECK(LIT(r) == (k3 | k2));
   r.Turn(KNOB_T3, 0.5f, 0.2f);                  // t3 has no pairs
-  CHECK(LIT(r) == k1);
+  CHECK(LIT(r) == k5);
   r.Turn(KNOB_X1, 0.3f, 0.2f);                  // not a disconnect from t2
   r.Turn(KNOB_T2, 0.7f, 0.2f);
   CHECK(LIT(r) == (k3 | k2));
@@ -541,13 +622,18 @@ void TestDensity() {
   r.cv[KNOB_T1] = 5.0f;
   r.Run(0.3f);
   CHECK(Hits(r, 0) == 0xffffffff);
-  // The RATE input has its own scale in the calibration.
-  r.knob[KNOB_RATE] = 0.0f; r.cv[KNOB_RATE] = 0.0f;
-  r.Run(0.3f);
-  CHECK(Hits(r, 1) == 0);
-  r.cv[KNOB_RATE] = 2.5f;
-  r.Run(0.3f);
-  NEAR(Bits(Hits(r, 1)), 16, 1);
+  // The RATE input, of t1, has its own scale in the calibration; the others,
+  // like the one of t2, do not.
+  for (int g = 0; g < 2; ++g) {
+    int k = g ? KNOB_T2 : KNOB_T1;
+    CHECK(k == (g ? KNOB_BIAS_LEFT : KNOB_RATE));
+    r.knob[k] = 0.0f; r.cv[k] = 0.0f;
+    r.Run(0.3f);
+    CHECK(Hits(r, g) == 0);
+    r.cv[k] = 2.5f;
+    r.Run(0.3f);
+    NEAR(Bits(Hits(r, g)), 16, 1);
+  }
 }
 
 void TestDensityGivesNewPatterns() {
@@ -750,7 +836,7 @@ void TestSettingsRoundTrip() {
     memset(&a, 0, sizeof(a)); memset(&b, 0, sizeof(b));
     for (int i = 0; i < 4; ++i) { a.pair[i] = rng.Below(4); a.range[i] = rng.Below(3); }
     for (int i = 0; i < 3; ++i) a.pattern_length[i] = 1 + rng.Below(32);
-    a.stepped = rng.Below(2); a.frozen = rng.Below(2); a.tempo = rng.Below(64);
+    a.frozen = rng.Below(2); a.tempo = rng.Below(64);
     uint8_t bytes[kNumSettingsBytes];
     a.Pack(bytes);
     CHECK(b.Unpack(bytes) && !memcmp(&a, &b, sizeof(a)));
@@ -790,7 +876,7 @@ void TestFuzz() {
 struct NamedTest { const char* name; void (*run)(); };
 static const NamedTest tests[] = {
   T(Clock), T(KnobWithoutTake), T(Recording), T(LongRecording), T(FourBarsAndTwoBars), T(TakeLength), T(InSync), T(LettingGo), T(HandsFree),
-  T(Stepped), T(LivePlay), T(UndoAndClear), T(Pairing), T(Density),
+  T(Overdub), T(LivePlay), T(UndoAndClear), T(Pairing), T(Density),
   T(DensityGivesNewPatterns), T(Interplay), T(CenterButton), T(Gates),
   T(Variation), T(HoldModes), T(Window), T(SettingsRoundTrip), T(Fuzz)
 };

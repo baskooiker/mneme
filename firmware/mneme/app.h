@@ -41,16 +41,15 @@ enum Knob {
   KNOB_STEPS,
   NUM_KNOBS,
 
-  // By what they control. The seven knobs are, from left to right on the
-  // panel, the seven outputs from left to right: the left half the gates, the
-  // right half the CVs.
-  KNOB_T1 = KNOB_BIAS_LEFT,
-  KNOB_T2 = KNOB_RATE,
+  // By what they control: the left half of the panel the gates, the right
+  // half the CVs, both from top to bottom, and the knob in the middle Y.
+  KNOB_T1 = KNOB_RATE,
+  KNOB_T2 = KNOB_BIAS_LEFT,
   KNOB_T3 = KNOB_JITTER,
   KNOB_Y = KNOB_DEJA_VU,
-  KNOB_X1 = KNOB_STEPS,
-  KNOB_X2 = KNOB_SPREAD,
-  KNOB_X3 = KNOB_BIAS_RIGHT
+  KNOB_X1 = KNOB_SPREAD,
+  KNOB_X2 = KNOB_BIAS_RIGHT,
+  KNOB_X3 = KNOB_STEPS
 };
 
 enum LightColor { LIGHT_OFF, LIGHT_GREEN, LIGHT_ORANGE, LIGHT_RED };
@@ -67,7 +66,6 @@ struct AppSettings {
   uint8_t pair[kNumCvs];           // 0: none, 1..3: gate
   uint8_t pattern_length[kNumGates];
   uint8_t range[kNumCvs];
-  bool stepped;                    // how the next take is recorded
   bool frozen;
   uint8_t tempo;                   // 0..63
 
@@ -121,6 +119,7 @@ class App {
   inline const TakePool& takes() const { return takes_; }
   inline const Transport& transport() const { return transport_; }
   inline const Recorder& recorder() const { return recorder_; }
+  inline const Overdub& overdub() const { return overdub_; }
   inline const Percussion& percussion() const { return percussion_; }
   inline const CvChannel& cv(int i) const { return cv_[i]; }
   inline Mode mode() const { return mode_; }
@@ -130,6 +129,7 @@ class App {
   void Tick(const bool* buttons);        // 1 kHz
   void OnPress(int button);
   void OnRelease(int button, int held);
+  void EndOverdub();
   void EnterMode(Mode mode);
   void LeaveMode();
   void TurnInMode(int knob, float position, float delta);
@@ -150,6 +150,7 @@ class App {
   Transport transport_;
   TakePool takes_;
   Recorder recorder_;
+  Overdub overdub_;
   CvChannel cv_[kNumCvs];
   Percussion percussion_;
 
